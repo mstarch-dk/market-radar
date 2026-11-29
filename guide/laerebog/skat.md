@@ -122,6 +122,16 @@ Du køber i frie midler en udenlandsk ETF for 50.000 kr. i løbet af året. Den 
 - **Samme ETF på aktiesparekontoen** (kun mulig, hvis den står på listen): de 6.000 kr. indgår i kontoens afkast og beskattes med kontoens sats.
 - **En enkeltaktie i stedet** for ETF'en: ingen skat i år, fordi aktien ikke er solgt (realisationsbeskatning).
 
+### Skattetal og årets resultat er to forskellige ting
+
+Du ejer 100 aktier købt for 200 kr. stykket (20.000 kr.). Den 31. december 2025 står de i 150 kr. (15.000 kr.), og i marts 2026 sælger du dem til 160 kr. (16.000 kr.).
+
+- **Skatten for 2026** regner salget mod anskaffelsessummen: $16.000 - 20.000 = -4.000$ kr. Det er et tab på børsnoterede aktier i 2026, selv om de 5.000 kr. af faldet skete i 2025.
+- **Årets resultat hos din mægler** starter typisk fra værdien 1. januar: $16.000 - 15.000 = +1.000$ kr.
+- **Forskellen** er det urealiserede tab på 5.000 kr., som lå i aktierne 31. december. Det var ikke med i 2025's skat (aktien var ikke solgt) og kommer derfor med i 2026's.
+
+Det omvendte gælder en aktie, du stadig ejer: dens stigning i år er med i årets resultat, men ikke i årets skat. Fanen *Tax* viser begge tal for hver konto med frie midler og broen mellem dem under *compare with your broker*.
+
 ## Faldgruber og begrænsninger
 
 - **Satser og grænser ændrer sig.** Indskudsloftet på aktiesparekontoen, grænsebeløbet for aktieindkomst og andre beløb ændres jævnligt. Brug aldrig tal fra et ældre kapitel eller en ældre artikel uden at tjekke.

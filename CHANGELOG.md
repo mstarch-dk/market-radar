@@ -6,6 +6,20 @@ have a `## X.Y.Z` section; the release workflow uses this file's section as the 
 
 ## Unreleased
 
+- **Tax tab: what the year's result is made of, and what to do about it.** The tab now reads top-down: tiles per
+  pool with the tax as sure as it is (*Estimate*, *At most* on 0 carried in, *At least* on the dividends booked,
+  *Not known yet*), *What to do* (blocks / imprecise / good to know, each with its fix in place: the årsopgørelse's
+  carried amount, a dividend the prices show with an estimate from the price step to book, an ISIN or class), a
+  waterfall from the year's amounts to share income (and an ASK's return), a per-security table (realised by the
+  average-cost method with the sales, lager, dividends, held with cost and unrealised, what counts this year), and
+  per frie midler account the year's result as a broker shows it bridged to the tax figures, with the broker's own
+  figure to compare (kept in the browser). The same engine: `TaxYearView` gains `actions`, and persons `bound`,
+  `bridge`, `bridge_income` and `positions`, accounts `bound` and `result`; `model/tax.py share_bridge`. A broken
+  carry chain now says why (no rules for the first year). `radar tax year` lists the to-dos first.
+  - **Move rows to another account:** tick transactions and *Move to* (with undo), `POST
+    /api/portfolio/transactions/move`, to split an account that holds several depots into one per depot; between
+    frie midler of one person the tax doesn't change.
+
 - **Sector ETFs: the go-to UCITS ETF per sector.** A new page, *Sector ETFs* (`/sectoretfs`, under Markets),
   shows for each sector of the rotation (the 11 GICS sectors, then 10 EU supersectors with a UCITS ETF of their own,
   `config/sector_etfs.yaml`) one go-to UCITS ETF and its peers: TER (the issuer's, with Yahoo's beside it and a

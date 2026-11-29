@@ -44,6 +44,12 @@ Kontantrækker indtastes altid i DKK. Et gebyr på en handel skrives i feltet *F
 
 Kontantrækker er frivillige. Uden dem regner radaren hvert køb som nye penge og hvert salg som penge taget ud. Med ind- og udbetalinger fører radaren en kontantbeholdning, og afkastet regnes på beholdning plus kontanter. Se [Afkast over tid](brugervejledning/afkast).
 
+### Flyt rækker til en anden konto
+
+Har du flere rigtige konti, har tabellen på fanen *Transactions* et afkrydsningsfelt foran hver række. Sæt kryds ved de rækker, der skal flyttes, vælg kontoen under *Move to*, og tryk *Move*. Bagefter kan du fortryde med *Undo*: hver række kommer tilbage til den konto, den kom fra.
+
+Det er nyttigt, når én konto i radaren samler flere depoter, fx frie midler hos to banker. Med en konto pr. depot kan hvert depot sammenlignes med sin egen mægler på fanen *Tax*. Flytter du mellem to konti med frie midler, der tilhører samme person, ændrer skatten sig ikke, fordi gennemsnitsmetoden regnes pr. person. Flytter du til eller fra en aktiesparekonto, ændrer den sig.
+
 ## Kurtage-estimatet
 
 Hver konto kan have et kurtageskema: for hvert marked en procentsats af handlens værdi med en mindstekurtage og eventuelt en maksimal kurtage. Du sætter det under fanen *Accounts* ved at klikke *fees: …* ud for kontoen.

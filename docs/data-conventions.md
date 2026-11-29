@@ -296,6 +296,18 @@ The radar's output must be truthful: a missing value is shown as missing, never 
   its trades, not its value) and no DIVIDEND row is booked from 7 days before to `tax.PAY_DAYS` after; an ex-day
   younger than `PAY_DAYS` is skipped. The capital base is null while a sale, dividend or year-end holding has no
   class, or a fund's lager or dividend is missing.
+- **Bounds, not blanks**: when only what is carried in is unknown, the tax is computed on 0 carried in and shown as
+  *at most* (a carried loss or negative tax can only lower it); when only dividends are unbooked, on the booked ones
+  as *at least* (a dividend can only raise share income). Anything else missing: no bound. The waterfall
+  (`model/tax.share_bridge`) is always from the same `ShareIncome`, its steps summing to `net`.
+- **A missing dividend's estimate**: the step in the dividend factor on the ex-day, per share step / (1 + step)
+  times the traded close before, times the quantity held and that day's DKK rate. Before withholding; a start for
+  booking it, never counted in the estimate.
+- **Per security** (`positions`): the realised sales and lager of the year, and for a share held at the end the
+  cost as the person's average (from the same replay) times this account's quantity and the unrealised gain (not
+  taxed until sold). **The year's result** per frie midler account: V_end − V_start − buys + sales + dividends
+  (trades at their DKK rate, cash rows left out) = realised + lager + (unrealised_end − unrealised_start) +
+  dividends + `rest`.
 
 ## Long histories (`sources/factors.py`, `backtest/longrun.py`)
 - **French**: each ZIP holds one CSV with several blocks; a block is a header line starting with "," followed by rows

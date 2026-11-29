@@ -231,3 +231,114 @@ def test_pretax_numbers_are_unchanged(market):
     tax.year_report(market, YEAR)
     performance.reset()
     assert performance.analyze(performance.portfolio_book(userstore.get_portfolio(fm), market), market) == before
+
+
+# ---------------- what the Tax tab explains: bridge, bounds, actions, positions, the year's result ----------------
+
+def test_the_bridge_sums_to_share_income_and_the_bound_is_exact(market):
+    fm = pid("frie midler")
+    buy(fm, "S2", day(PREV, 5), 10, market)
+    buy(fm, "S1", day(PREV, 5), 10, market)
+    buy(fm, "S2", day(YEAR, 5), 10, market, kind="SELL")
+    buy(fm, "S1", day(YEAR, 8), 4, market, kind="SELL")
+    me = tax.year_report(market, YEAR)["persons"][0]
+    si = me["share_income"]
+    assert me["bound"]["kind"] == "exact" and me["bound"]["tax"] == pytest.approx(si["tax"])
+    assert me["bridge_basis"] == "estimate"
+    assert sum(s["amount"] for s in me["bridge"]) == pytest.approx(si["net"])
+
+
+def test_a_losing_year_lifts_the_bridge_to_zero():
+    from radar.model import tax as tm
+    si = tm.share_income([-500.0], 0.0, [-100.0], listed_loss_in=0, negative_in=50, low_rate=0.27, high_rate=0.42,
+                         limit=79_400, listed_offsets=["realised", "dividends", "pl_lager"])
+    steps = dict(tm.share_bridge(si))
+    assert sum(steps.values()) == pytest.approx(si.net) == 0
+    assert steps["pl_losses"] == -100 and steps["negative_carried"] == pytest.approx(100)
+
+
+def test_unknown_carried_in_gives_at_most_and_names_why(market, monkeypatch):
+    no_rules_for(PREV, monkeypatch)
+    fm = pid("frie midler")
+    buy(fm, "S2", day(PREV, 5), 10, market)
+    buy(fm, "S2", day(YEAR, 5), 10, market, kind="SELL")
+    r = tax.year_report(market, YEAR)
+    me = r["persons"][0]
+    assert me["share_income"] is None and me["bound"]["kind"] == "at_most" and me["bridge_basis"] == "carried_in_zero"
+    (act,) = [a for a in r["actions"] if a["kind"] == "carried_in_missing" and a.get("person_id") == me["id"]]
+    assert act["severity"] == "blocks" and f"no tax rules for {PREV}" in act["message"] and act["year"] == YEAR
+    person = userstore.tax_persons()[0]["id"]
+    userstore.add_tax_opening({"year": YEAR, "pool": "listed_loss", "tax_person_id": person, "amount": 1000})
+    exact = tax.year_report(market, YEAR)["persons"][0]
+    assert exact["bound"]["kind"] == "exact" and exact["share_income"]["tax"] <= me["bound"]["tax"] + 1e-9
+    assert not any(a["kind"] == "carried_in_missing" for a in tax.year_report(market, YEAR)["actions"]
+                   if a.get("person_id") == person)
+
+
+def test_an_unbooked_dividend_gives_at_least_with_an_estimate(market):
+    fm = pid("frie midler")
+    ex = day(YEAR, 20)
+    raw = market.closes.copy()
+    raw.loc[raw.index < ex, "S2"] = raw.loc[raw.index < ex, "S2"] / 0.98             # a 2 % dividend on `ex`
+    market._raw = raw
+    buy(fm, "S2", day(PREV, 5), 10, market)
+    buy(fm, "S2", day(YEAR, 40), 5, market, kind="SELL")
+    r = tax.year_report(market, YEAR)
+    me = r["persons"][0]
+    assert me["bound"]["kind"] == "at_least" and me["bound"]["tax"] == pytest.approx(me["share_income"]["tax"])
+    (act,) = [a for a in r["actions"] if a["kind"] == "dividend_unbooked"]
+    prev_raw = float(raw["S2"][raw.index < ex].iloc[-1])
+    step = 1 / 0.98 - 1
+    assert act["severity"] == "imprecise" and act["date"] == ex.date().isoformat() and act["quantity"] == 10
+    assert act["estimate_dkk"] == pytest.approx(10 * step / (1 + step) * prev_raw * 6.5)
+    userstore.add_tx({"symbol": "S2", "date": (ex + pd.Timedelta(days=3)).date().isoformat(), "type": "DIVIDEND",
+                      "amount": act["estimate_dkk"], "portfolio_id": fm})
+    after = tax.year_report(market, YEAR)["persons"][0]
+    assert after["bound"]["kind"] == "exact" and after["share_income"]["tax"] >= me["bound"]["tax"] - 1e-9
+
+
+def test_positions_add_up_to_the_bases_and_show_unrealised(market):
+    fm = pid("frie midler")
+    userstore.save_instrument("THEME1", isin="IE00B6R52259")                         # on this year's list
+    buy(fm, "S2", day(PREV, 5), 10, market, fee=2)
+    buy(fm, "S2", day(YEAR, 5), 4, market, fee=2, kind="SELL")
+    buy(fm, "S1", day(YEAR, 3), 7, market)
+    buy(fm, "THEME1", day(YEAR, 2), 5, market)
+    userstore.add_tx({"symbol": "S1", "date": day(YEAR, 30).date().isoformat(), "type": "DIVIDEND", "amount": 40.0,
+                      "portfolio_id": fm})
+    me = tax.year_report(market, YEAR)["persons"][0]
+    rows = {x["symbol"]: x for x in me["positions"]}
+    b = me["bases"]
+    total = b["realised_gains"] - b["realised_losses"] + b["dividends"] + b["pl_gains"] - b["pl_losses"]
+    assert sum(x["contribution"] for x in rows.values()) == pytest.approx(total)
+    s2 = rows["S2"]
+    assert s2["treatment"] == "realisation" and s2["sales"] == 1 and s2["quantity"] == 6
+    cost = (10 * px(market, "S2", day(PREV, 5)) + 2) * 6.5
+    assert s2["basis"] == pytest.approx(cost / 10 * 6)
+    assert s2["unrealised"] == pytest.approx(s2["value"] - s2["basis"])
+    assert rows["THEME1"]["treatment"] == "lager" and rows["THEME1"]["unrealised"] is None
+    assert rows["S1"]["dividends"] == 40 and rows["S1"]["sales"] == 0
+
+
+def test_the_years_result_is_bridged_to_the_tax_figures(market):
+    fm = pid("frie midler")
+    buy(fm, "S2", day(PREV, 5), 10, market)
+    buy(fm, "S2", day(YEAR, 5), 4, market, kind="SELL")
+    buy(fm, "S1", day(YEAR, 3), 7, market)
+    res = next(a for a in tax.year_report(market, YEAR)["accounts"] if a["name"] == "frie midler")["result"]
+    assert res["result"] == pytest.approx(res["v_end"] - res["v_start"] - res["buys"] + res["sales"] + res["dividends"])
+    assert res["rest"] == pytest.approx(0, abs=1e-6)
+    assert res["unrealised_start"] == pytest.approx(res["v_start"] - 10 * px(market, "S2", day(PREV, 5)) * 6.5)
+
+
+def test_the_ask_bound_and_the_bank_note(market, monkeypatch):
+    no_rules_for(PREV, monkeypatch)
+    ask = pid("ASK")
+    userstore.add_tx({"date": day(PREV, 1).date().isoformat(), "type": "DEPOSIT", "amount": 50_000, "portfolio_id": ask})
+    buy(ask, "S1", day(PREV, 2), 50, market)
+    r = tax.year_report(market, YEAR)
+    acc = next(a for a in r["accounts"] if a["name"] == "ASK")
+    assert acc["pool"]["tax"] is None and acc["bound"]["kind"] == "at_most"
+    assert acc["bound"]["tax"] == pytest.approx(max(0.0, acc["pool"]["ret"]) * 0.17)
+    kinds = {a["kind"] for a in r["actions"] if a.get("portfolio_id") == ask}
+    assert {"carried_in_missing", "ask_settled_by_bank"} <= kinds

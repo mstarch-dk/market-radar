@@ -98,6 +98,9 @@ Python computes every number; the frontend only formats and draws. It is the rad
   - `GET/POST /api/portfolio/transactions`, `PUT/DELETE /api/portfolio/transactions/{id}`, `POST
     /api/portfolio/transactions/restore` (undo a delete). Writes are validated (`portfolio.validate`); errors and
     unconfirmed warnings return 422 with `detail.issues`.
+  - `POST /api/portfolio/transactions/move` (`TxMoveIn`: ids, portfolio_id) moves rows to another portfolio in one
+    transaction, only between real accounts or between simulations; `TxMoveResult.previous` maps each moved row to
+    the portfolio it came from (moving them back undoes it). Rows already there are left out; a gone row is 404.
   - `POST /api/portfolio/validate` (issues, before/after effect, price check and `fee_estimate` from the portfolio's
     fee schedule while typing), `GET /api/portfolio/positions` (total, per portfolio, and cash), `GET
     /api/portfolio/price-check` (with that day's DKK rate), `GET /api/portfolio/export.csv`.
@@ -141,7 +144,12 @@ Python computes every number; the frontend only formats and draws. It is the rad
 - Tax: `GET /api/tax?year=&portfolio=&person=` → `TaxYearView` (`tax.py`): the rules year (its verified date and
   sources, null without rules), per tax person the share income (`ShareIncomeView`, null without rules or when what
   is carried in is unknown), the bases and capital income, per account the pool (ASK, pension) or its sales, lager
-  rows and dividends, the holdings of unknown class with their value and reason, warnings and notes. Keys `ret` and
+  rows and dividends, the holdings of unknown class with their value and reason, warnings and notes. For the tab:
+  `actions` (`TaxAction`: kind, severity blocks | imprecise | info, what it names, a dividend's `estimate_dkk`),
+  per person `bound` (exact | at_most | at_least | none, with the assumption), `bridge` (steps summing to the share
+  income, from `bridge_income`, which is on 0 carried in when that is unknown) and `positions` (`TaxPositionRow` per
+  security and account), per account `bound` and, for frie midler, `result` (the year's result as a broker shows
+  it and its bridge to the tax figures). Keys `ret` and
   `tax_class` (not `return`/`class`). Computed live under the price lock, not cached; no prices is 503. The inputs:
   `GET/POST /api/tax/persons`, `PUT /api/tax/persons/{pid}`, `GET /api/tax/instruments`, `PUT
   /api/tax/instruments/{symbol}` (a manual ISIN or class), `GET/POST /api/tax/openings`, `DELETE

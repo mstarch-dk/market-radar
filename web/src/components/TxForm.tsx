@@ -9,7 +9,7 @@ import { SymbolPicker } from "./SymbolPicker";
 const today = () => new Date().toISOString().slice(0, 10);
 
 export const PORTFOLIO_KEYS = [["transactions"], ["positions"], ["context"], ["me"], ["tickers"], ["profile"], ["portfolios"],
-  ["performance"], ["comparison"], ["rules"]];
+  ["performance"], ["comparison"], ["rules"], ["tax"]];
 
 type TxType = TxIn["type"];
 const TYPES: [TxType, string][] = [["BUY", "Buy"], ["SELL", "Sell"], ["DEPOSIT", "Deposit"], ["WITHDRAW", "Withdrawal"],

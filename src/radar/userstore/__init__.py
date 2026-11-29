@@ -900,6 +900,19 @@ def update_tx(tx_id: int, row: dict) -> bool:
         return con.execute(f"UPDATE transactions SET {sets} WHERE id = ?", [*fields.values(), timestamp(), tx_id]).rowcount == 1
 
 
+def move_txs(ids: list[int], portfolio_id: int) -> dict[int, int]:
+    """Move these rows to another portfolio in one transaction; returns each moved row's previous portfolio (so the
+    move can be undone by moving them back). Rows already there, or gone, are left out."""
+    now = timestamp()
+    with closing(connect()) as con, con:
+        q = ",".join("?" * len(ids))
+        prev = {r["id"]: r["portfolio_id"] for r in con.execute(
+            f"SELECT id, portfolio_id FROM transactions WHERE id IN ({q})", ids) if r["portfolio_id"] != portfolio_id}
+        for i in prev:
+            con.execute("UPDATE transactions SET portfolio_id = ?, updated_at = ? WHERE id = ?", (portfolio_id, now, i))
+        return prev
+
+
 def delete_tx(tx_id: int) -> dict | None:
     """Delete one transaction; returns the deleted row so it can be restored (undo)."""
     row = get_tx(tx_id)

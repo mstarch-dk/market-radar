@@ -9,6 +9,7 @@ import { AccountsPanel, KINDS } from "../components/PortfoliosPanel";
 import { describeTx, posCols, txCols } from "../components/portfolioTables";
 import { Tabs, useTabParam } from "../components/Tabs";
 import { TaxTab } from "../components/TaxTab";
+import { TxMoveBar } from "../components/TxMove";
 import { PORTFOLIO_KEYS, TxForm } from "../components/TxForm";
 import { num } from "../lib/format";
 import { DEFAULT_SEL, formatSel, isDefaultSel, type PortfolioSel } from "../lib/portfolioSel";
@@ -83,6 +84,8 @@ export function Portfolio() {
   const [byPortfolio, setByPortfolio] = useState(false);
   const [undo, setUndo] = useState<TxRow | null>(null);
   const [showImport, setShowImport] = useState(false);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const pick = (t: TxRow, on: boolean) => setPicked((s) => { const n = new Set(s); if (on) n.add(t.id); else n.delete(t.id); return n; });
 
   const refresh = () => PORTFOLIO_KEYS.forEach((k) => qc.invalidateQueries({ queryKey: k }));
   const del = useMutation({ mutationFn: api.deleteTx, onSuccess: (row) => { setUndo(row); refresh(); } });
@@ -185,10 +188,12 @@ export function Portfolio() {
             scope="real" onDone={() => setForm(null)} />}
           {empty && !form && <p className="note">No transactions yet. Add one above, or <button type="button" className="linkish"
             onClick={() => { setShowImport(true); setTab("imports"); }}>import a file</button>.</p>}
+          {accounts.length > 1 && <TxMoveBar selected={picked} accounts={accounts} onClear={() => setPicked(new Set())} />}
           {tx.data && tx.data.length > 0 && (
             <div className="card"><DataTable id="tx" csvName="transactions" rows={[...tx.data].reverse()} rowKey={(t) => String(t.id)}
               cols={txCols({ portfolioLabel: "Account", showPortfolio: chosen == null, onEdit: (t) => setForm({ edit: t }),
-                onDelete: (t) => del.mutate(t.id), busy: del.isPending })} /></div>
+                onDelete: (t) => del.mutate(t.id), busy: del.isPending,
+                ...(accounts.length > 1 ? { selected: picked, onSelect: pick } : {}) })} /></div>
           )}
         </section>
       )}

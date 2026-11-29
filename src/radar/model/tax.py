@@ -165,6 +165,18 @@ def share_income(realised: Iterable[float], dividends: float, pl_lager: Iterable
                        negative_in, neg_out, net, limit, low, high, low + high)
 
 
+def share_bridge(si: ShareIncome) -> list[tuple[str, float]]:
+    """How the year's amounts become share income, step by step, as (key, amount) that sum to `si.net`: the year's
+    gains, dividends and positive-list lager gains, less the listed losses used (this year's and those carried in),
+    the positive-list lager losses, the negative share income carried in that is used, and (a losing year) the
+    negative total lifted to 0 because it is carried forward instead."""
+    before = si.realised_gains + si.dividends + si.pl_gains - si.listed_loss_used - si.pl_losses
+    neg_used = min(si.negative_in, max(before, 0.0))
+    return [("realised_gains", si.realised_gains), ("dividends", si.dividends), ("pl_gains", si.pl_gains),
+            ("listed_loss_used", -si.listed_loss_used), ("pl_losses", -si.pl_losses),
+            ("negative_in_used", -neg_used), ("negative_carried", max(0.0, -before))]
+
+
 def capital_tax(base: float, rate: float | None) -> float | None:
     """Tax on capital income at the person's own marginal rate; None when the rate isn't given (it depends on the
     rest of their income). A negative base gives no tax here: its deduction depends on that income too."""

@@ -6,17 +6,65 @@ Fanen *Tax* på siden [Portfolio](/portfolio) viser et skøn over den danske ska
 
 ## Hvad fanen viser
 
-Øverst vælger du indkomståret (*Income year*). Derunder står en gul boks med forbeholdet, den dato satserne for året sidst er tjekket mod skat.dk, og links til kilderne. Er året ikke slut, står der også, hvilken dag værdierne er fra: estimatet flytter sig indtil 31. december.
+Øverst vælger du indkomståret (*Income year*). Derunder står en gul boks med forbeholdet, den dato satserne for året sidst er tjekket mod skat.dk, og links til kilderne. Resten af fanen læses ovenfra og ned: hvad skatten er, hvad du skal gøre, hvordan resultatet opstår, og hvordan det ser ud pr. papir og pr. depot.
 
-Derefter kommer et kort for hver person og for hver konto:
+### Overblikket
 
-- **Personens kort** (*Me: frie midler*) samler alle personens konti med frie midler, fordi gennemsnitsmetoden og aktieindkomsten opgøres pr. person, ikke pr. depot. Bjælken viser aktieindkomsten mod progressionsgrænsen ({{tax:2026.share_income.progression_limit}} kr. i 2026). Under den står aktieindkomsten efter tab, skatten med den lave og den høje sats, realiserede gevinster og tab, udbytte, lagergevinst på fonde på positivlisten, tab der fremføres, og kapitalindkomst fra fonde uden for listen.
-- **En aktiesparekonto eller en pensionskonto** er ét regnskab: værdi ved årets start og slut, ind- og udbetalinger, afkastet og skatten ({{tax:2026.ask.rate|pct}} på aktiesparekontoen, {{tax:2026.pension.pal_rate|pct}} PAL-skat på pension). Et år med tab giver negativ skat, som fremføres og står som *Negative tax carried out*.
-- **En konto med frie midler** viser salgene i året (antal, provenu, anskaffelsessum efter gennemsnitsmetoden og gevinst), lagerbeskattede fonde (værdi ved start og slut, køb, salg og gevinst) og udbytte.
+En flise for hver skattepulje:
 
-Under kortene står *Not in the estimate*: beholdninger, radaren ikke kan afgøre beskatningen af. De er nævnt med værdi og årsag og regnes ikke med; de bliver aldrig gættet. Nederst åbner *Who owns what, rates and losses carried in* indstillingerne (se nedenfor).
+- **Aktieindkomst** for hver person (alle personens konti med frie midler tilsammen, fordi gennemsnitsmetoden og aktieindkomsten opgøres pr. person, ikke pr. depot).
+- **Kapitalindkomst** for hver person: lager på fonde uden for positivlisten og deres udbytte.
+- **Hver aktiesparekonto og pensionskonto** for sig ({{tax:2026.ask.rate|pct}} på aktiesparekontoen, {{tax:2026.pension.pal_rate|pct}} PAL-skat på pension).
 
-Et beløb, der ikke kan regnes (en manglende kurs eller valutakurs), står som –, aldrig som 0, og kortet er mærket *incomplete* eller *no estimate*. Det gælder også udbyttet, når kurserne viser et udbytte, du ikke har bogført, og kapitalindkomsten, så længe en beholdning mangler sin beskatning: en af dem kan være en fond uden for positivlisten.
+Hver flise viser skatten så sikkert, som den kan:
+
+| Mærke | Betyder |
+|---|---|
+| *Estimate* | Alt, der skal til, er kendt |
+| *At most* | Det fremførte fra tidligere år er ukendt, så radaren regner med 0. Fremførte tab kan kun sænke skatten, så den er højst så stor |
+| *At least* | Kurserne viser et udbytte, du ikke har bogført, så radaren regner kun med de bogførte. Mere udbytte kan kun hæve skatten |
+| *Not known yet* | Mere end én slags oplysning mangler, eller en beholdning mangler sin beskatning: så kan radaren ikke engang sætte en grænse |
+
+Antagelsen står, når du holder musen over mærket. Er året ikke slut, siger en flise, hvilken dag værdierne er fra: lagerdelen og årets resultat flytter sig indtil 31. december, mens realiserede salg ligger fast.
+
+### Det skal du gøre (*What to do*)
+
+Alt det, der står i vejen for et præcist tal, samlet ét sted og sorteret efter, hvad det gør ved estimatet:
+
+- ***Blocks the estimate***: uden det er der ingen skat for puljen. Typisk det fremførte fra din årsopgørelse (se [Det, du selv skal angive](#det-du-selv-skal-angive)), som du skriver direkte i rækken, eller en beholdning, radaren ikke kan afgøre beskatningen af: skriv ISIN-koden, eller vælg beskatningen.
+- ***Makes it imprecise***: skatten vises som højst eller mindst. Typisk et udbytte, kurserne viser, men som ikke er bogført. Rækken har ex-datoen, antallet du ejede, og et skøn over beløbet ud fra kursfaldet på ex-dagen, før udbytteskat. Ret beløb og dato til det, der står på din mæglers udbyttenota, og tryk *Book it*: så gemmes en udbytterække på kontoen.
+- ***Good to know***: intet at rette, fx at banken selv afregner aktiesparekontoens skat, så du intet skal skrive på forskudsopgørelsen for den.
+
+En række forsvinder, når den er rettet, og flisen øverst skifter mærke.
+
+### Sådan opstår resultatet
+
+For hver person en trappe fra årets beløb til aktieindkomsten: gevinster på solgte aktier, udbytte og lagergevinst på positivlistefonde, minus de tab på børsnoterede aktier, der modregnes, lagertab på positivlistefonde og fremført negativ aktieindkomst. Er resultatet negativt, løftes det til 0, fordi det fremføres i stedet for at blive beskattet. Under trappen står skatten med den lave og den høje sats omkring progressionsgrænsen ({{tax:2026.share_income.progression_limit}} kr. i 2026), hvor meget tab der var (årets plus det fremførte), og hvad der føres videre til næste år: det er det tal, næste års årsopgørelse bør vise. Er det fremførte ukendt, er trappen regnet med 0 fremført, og det står over den.
+
+For en aktiesparekonto eller pensionskonto er trappen kontoens afkast: værdien ved årets slut, minus værdien ved årets start, minus indbetalinger, plus udbetalinger.
+
+### Pr. papir
+
+En række for hvert papir og hver konto med frie midler, sorteret med det, der kostede mest, først:
+
+- ***Taxed***: *taxed when sold* (realisationsbeskattet: en aktie eller en dansk udloddende fond), *taxed every year* (lagerbeskattet fond) eller *unknown*.
+- ***Realised***: årets gevinst eller tab ved salg efter gennemsnitsmetoden og antal salg. Klik på rækken for at se hvert salg med provenu og anskaffelsessum.
+- ***Lager***: årets lagergevinst for en fond.
+- ***Dividends***: bogført udbytte, og hvor mange der mangler.
+- ***Held***, ***Cost***, ***Value*** og ***Unrealised***: for en aktie, du stadig ejer, antal, gennemsnitlig anskaffelsessum, værdi og den urealiserede gevinst. Den beskattes først, når du sælger, og er derfor ikke med i årets skat.
+- ***Counts this year***: det, papiret lægger til årets grundlag. Summen er udgangspunktet for trappen ovenfor.
+
+### Sammenlign med din mægler
+
+For hver konto med frie midler er der et felt *compare with your broker*. Det viser kontoens resultat for året, som en mægler typisk viser det (værdien nu minus værdien 1. januar, minus køb, plus salg og bogført udbytte), og broen til skattetallet: det realiserede, lager på fonde, ændringen i det urealiserede og en rest.
+
+Forskellen er vigtig at forstå. Skatten regner et salg mod det, du gav (gennemsnitsmetoden), mens årets resultat starter fra værdien 1. januar. Et tab, der allerede var sket 31. december, kommer derfor med i årets skat, når du sælger, men ikke i årets resultat. En gevinst, du stadig ejer, er det omvendte.
+
+Skriv din mæglers tal i feltet, og vælg, hvad det er (*Result this year*, *Realised this year* eller *Account value today*). Radaren viser sit tilsvarende tal og forskellen, og en liste over de typiske årsager: handler, der mangler eller ligger i et andet depot, en beholdning, der ikke stemmer, en anden opgørelse (FIFO eller værdien 1. januar), valutakurser og udbytte eller gebyrer, der ikke er bogført. Tallet gemmes kun i din browser.
+
+> **Tip:** Samler én konto i radaren flere depoter (fx en hos Saxo og en i en anden bank), kan den ikke sammenlignes med én mægler. Opret en konto pr. depot med samme ejer og flyt handlerne derhen (se [Flyt rækker til en anden konto](brugervejledning/portefolje#flyt-rækker-til-en-anden-konto)). Skatten ændrer sig ikke, fordi gennemsnittet regnes pr. person, men hvert depot kan nu sammenlignes med sin egen mægler.
+
+Et beløb, der ikke kan regnes (en manglende kurs eller valutakurs), står som –, aldrig som 0. Hold musen over det for at se hvorfor.
 
 ## Sådan regner radaren
 
@@ -39,7 +87,9 @@ Satserne står i `config/tax_dk.yaml`, ét afsnit pr. år, hvert tal med kilde o
 - **Rate on capital income**: din marginale skat på kapitalindkomst i procent. Den afhænger af resten af din indkomst, så radaren gætter den ikke; uden den vises kapitalindkomsten uden skat.
 - **Losses carried in**: det, din årsopgørelse for året før fører ind i et år. Vælg året, beløbet føres ind i, puljen (*ASK: negative tax*, *Pension: negative tax*, *Listed-share loss* eller *Negative share income*), kontoen eller personen og beløbet i kroner. Beløbet erstatter radarens egen optælling fra det år, så din seneste årsopgørelse er nok, også når dine handler i radaren går længere tilbage end satserne. Fremføres der intet, så skriv 0: det er også et svar. For en person gælder et beløb for begge puljer; den, du ikke skriver, fører 0 ind.
 
-En beholdning under *Not in the estimate* retter du direkte i listen: skriv ISIN-koden (så positivlisten kan tjekkes), eller vælg beskatningen. En dansk fond uden for positivlisten skal du selv angive som *Danish distributing fund*, hvis den er udloddende. Det samme kan gøres med `radar tax isin SYMBOL ISIN` og `radar tax classify SYMBOL KLASSE`.
+Det fremførte kan du også skrive direkte under *What to do*, hvor året, puljen og ejeren er udfyldt.
+
+En beholdning, radaren ikke kan afgøre beskatningen af, retter du under *What to do*: skriv ISIN-koden (så positivlisten kan tjekkes), eller vælg beskatningen. En dansk fond uden for positivlisten skal du selv angive som *Danish distributing fund*, hvis den er udloddende. Det samme kan gøres med `radar tax isin SYMBOL ISIN` og `radar tax classify SYMBOL KLASSE`.
 
 ISIN-koder hentes automatisk, første gang en beholdning ses: fra din import (den kode, din mægler brugte), fra `universe.yaml` og fra *Discover*-scannerens liste over fonde på positivlisten. En kode, du selv har skrevet, bliver aldrig overskrevet.
 
@@ -47,7 +97,7 @@ ISIN-koder hentes automatisk, første gang en beholdning ses: fra din import (de
 
 | Kommando | Hvad den gør |
 |---|---|
-| `uv run radar tax year 2026` | Estimatet for året; `--json` giver det samme som fanen, `--portfolio` og `--person` afgrænser |
+| `uv run radar tax year 2026` | Estimatet for året med det, du skal gøre, først; `--json` giver det samme som fanen, `--portfolio` og `--person` afgrænser |
 | `uv run radar tax classify [--unknown]` | ISIN, kilde og klasse i året for det, dine rigtige konti har handlet (ikke simuleringer) |
 | `uv run radar tax isin SYMBOL ISIN` | Sæt en ISIN-kode |
 | `uv run radar tax classify SYMBOL stock\|pl_fund\|fund\|dk_distributing\|auto` | Sæt beskatningen (`auto`: ud fra ISIN og positivlisten igen) |
@@ -69,7 +119,7 @@ ISIN-koder hentes automatisk, første gang en beholdning ses: fra din import (de
 
 - Overførsel af uudnyttet progressionsgrænse eller tab mellem ægtefæller
 - Unoterede aktier, obligationer og anden kapitalindkomst uden for radaren
-- Udenlandsk kildeskat på udbytte: udbytte tæller med det beløb, du har bogført
+- Udenlandsk kildeskat på udbytte: udbytte tæller med det beløb, du har bogført, og skønnet under *What to do* er før skat
 - Skatteværdien af negativ aktieindkomst mod anden skat: den vises kun som fremført
 - Betingelserne for at få fradrag for tab (rettidig indberetning til SKAT)
 - Lukning af en aktiesparekonto og skat ved udbetaling af pension

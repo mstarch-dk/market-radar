@@ -882,6 +882,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/transactions/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Transactions
+         * @description Move rows to another of your portfolios in one go (splitting an account per depot, say); `previous` says
+         *     where each came from, so moving them back undoes it. Only between your real accounts, or between simulations.
+         */
+        post: operations["move_transactions_api_portfolio_transactions_move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/positions": {
         parameters: {
             query?: never;
@@ -7196,6 +7217,8 @@ export interface components {
             /** Person Id */
             person_id?: number | null;
             pool?: components["schemas"]["TaxPool"] | null;
+            bound?: components["schemas"]["TaxBound"] | null;
+            result?: components["schemas"]["TaxAccountResult"] | null;
             /** Realised */
             realised: components["schemas"]["TaxSale"][];
             /** Lager */
@@ -7208,6 +7231,74 @@ export interface components {
             warnings: string[];
             /** Notes */
             notes: string[];
+        };
+        /**
+         * TaxAccountResult
+         * @description A frie midler account's result for the year as a broker shows it (value now − value at the start − buys +
+         *     sales + dividends, DKK) and the bridge to what the tax counts: result = realised + lager + (unrealised_end −
+         *     unrealised_start) + dividends + rest.
+         */
+        TaxAccountResult: {
+            /** V Start */
+            v_start?: number | null;
+            /** V End */
+            v_end?: number | null;
+            /** Buys */
+            buys?: number | null;
+            /** Sales */
+            sales?: number | null;
+            /** Dividends */
+            dividends: number;
+            /** Result */
+            result?: number | null;
+            /** Realised */
+            realised?: number | null;
+            /** Lager */
+            lager?: number | null;
+            /** Unrealised Start */
+            unrealised_start?: number | null;
+            /** Unrealised End */
+            unrealised_end?: number | null;
+            /** Rest */
+            rest?: number | null;
+        };
+        /**
+         * TaxAction
+         * @description Something to do about the estimate: `blocks` (no tax without it), `imprecise` (a figure is only a bound, or
+         *     a part is missing) or `info`. What it names is in the optional keys; `estimate_dkk` is a dividend's estimated
+         *     amount (from the price step) or an unclassified holding's value.
+         */
+        TaxAction: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "carried_in_missing" | "no_rules" | "value_unknown" | "gain_unknown" | "lager_unknown" | "unclassified" | "dividend_unbooked" | "oversold" | "capital_rate_missing" | "negative_capital" | "ask_fee_january" | "ask_holding" | "ask_settled_by_bank" | "year_open";
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "blocks" | "imprecise" | "info";
+            /** Message */
+            message: string;
+            /** Person Id */
+            person_id?: number | null;
+            /** Portfolio Id */
+            portfolio_id?: number | null;
+            /** Symbol */
+            symbol?: string | null;
+            /** Date */
+            date?: string | null;
+            /** Year */
+            year?: number | null;
+            /** Pool */
+            pool?: ("ask_negative_tax" | "pension_negative_tax" | "listed_loss" | "negative_share_income") | null;
+            /** Quantity */
+            quantity?: number | null;
+            /** Estimate Dkk */
+            estimate_dkk?: number | null;
+            /** Tx Ids */
+            tx_ids?: number[] | null;
         };
         /**
          * TaxBases
@@ -7226,6 +7317,37 @@ export interface components {
             pl_losses: number;
             /** Capital Base */
             capital_base?: number | null;
+        };
+        /**
+         * TaxBound
+         * @description How sure the tax figure is: exact, at most (nothing carried in assumed), at least (only the dividends
+         *     booked), or none (more than one kind of input is missing). `net` is the base the tax is on.
+         */
+        TaxBound: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "exact" | "at_most" | "at_least" | "none";
+            /** Tax */
+            tax?: number | null;
+            /** Net */
+            net?: number | null;
+            /** Assumption */
+            assumption?: string | null;
+        };
+        /**
+         * TaxBridgeStep
+         * @description One step from the year's amounts to share income (model/tax.py share_bridge); the steps sum to `net`.
+         */
+        TaxBridgeStep: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "realised_gains" | "dividends" | "pl_gains" | "listed_loss_used" | "pl_losses" | "negative_in_used" | "negative_carried";
+            /** Amount */
+            amount: number;
         };
         /** TaxDividend */
         TaxDividend: {
@@ -7322,6 +7444,20 @@ export interface components {
             share_income?: components["schemas"]["ShareIncomeView"] | null;
             bases?: components["schemas"]["TaxBases"] | null;
             capital_income?: components["schemas"]["CapitalIncome"] | null;
+            bound?: components["schemas"]["TaxBound"] | null;
+            /**
+             * Bridge
+             * @default []
+             */
+            bridge: components["schemas"]["TaxBridgeStep"][];
+            /** Bridge Basis */
+            bridge_basis?: ("estimate" | "carried_in_zero") | null;
+            bridge_income?: components["schemas"]["ShareIncomeView"] | null;
+            /**
+             * Positions
+             * @default []
+             */
+            positions: components["schemas"]["TaxPositionRow"][];
             /** Complete */
             complete: boolean;
             /** Notes */
@@ -7380,6 +7516,54 @@ export interface components {
             tax?: number | null;
             /** Carried Out */
             carried_out?: number | null;
+        };
+        /**
+         * TaxPositionRow
+         * @description A security's year in one account: realised (average cost, one average per person), lager, dividends, and
+         *     for a share taxed on realisation what is held with its cost and the unrealised gain (taxed only when sold).
+         */
+        TaxPositionRow: {
+            /** Symbol */
+            symbol: string;
+            /** Portfolio Id */
+            portfolio_id: number;
+            /** Portfolio */
+            portfolio?: string | null;
+            /**
+             * Tax Class
+             * @enum {string}
+             */
+            tax_class: "stock" | "pl_fund" | "fund" | "dk_distributing" | "unknown";
+            /**
+             * Treatment
+             * @enum {string}
+             */
+            treatment: "realisation" | "lager" | "unknown";
+            /**
+             * Income
+             * @enum {string}
+             */
+            income: "share" | "capital" | "unknown";
+            /** Sales */
+            sales: number;
+            /** Realised */
+            realised?: number | null;
+            /** Lager */
+            lager?: number | null;
+            /** Dividends */
+            dividends: number;
+            /** Dividends Missing */
+            dividends_missing: number;
+            /** Quantity */
+            quantity: number;
+            /** Basis */
+            basis?: number | null;
+            /** Value */
+            value?: number | null;
+            /** Unrealised */
+            unrealised?: number | null;
+            /** Contribution */
+            contribution?: number | null;
         };
         /**
          * TaxRulesRef
@@ -7449,6 +7633,11 @@ export interface components {
             accounts: components["schemas"]["TaxAccount"][];
             /** Unknown */
             unknown: components["schemas"]["TaxUnknown"][];
+            /**
+             * Actions
+             * @default []
+             */
+            actions: components["schemas"]["TaxAction"][];
             /** Notes */
             notes: string[];
         };
@@ -7585,6 +7774,25 @@ export interface components {
             confirm: boolean;
             /** Rule Reason */
             rule_reason?: string | null;
+        };
+        /**
+         * TxMoveIn
+         * @description Move rows to another of your portfolios (e.g. one account per depot).
+         */
+        TxMoveIn: {
+            /** Ids */
+            ids: number[];
+            /** Portfolio Id */
+            portfolio_id: number;
+        };
+        /** TxMoveResult */
+        TxMoveResult: {
+            /** Moved */
+            moved: components["schemas"]["TxRow"][];
+            /** Previous */
+            previous: {
+                [key: string]: number;
+            };
         };
         /** TxResult */
         TxResult: {
@@ -9708,6 +9916,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TxRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_transactions_api_portfolio_transactions_move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TxMoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TxMoveResult"];
                 };
             };
             /** @description Validation Error */

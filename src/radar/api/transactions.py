@@ -12,6 +12,8 @@ from ..api_models import (
     PriceCheck,
     TxCheck,
     TxIn,
+    TxMoveIn,
+    TxMoveResult,
     TxResult,
     TxRow,
 )
@@ -134,6 +136,24 @@ def restore_transaction(row: TxRow) -> dict:
     if userstore.get_tx(row.id):
         raise HTTPException(409, "That transaction is already there.")
     return found(userstore.get_tx(userstore.restore_tx(row.model_dump())), "The restored transaction is gone.")
+
+
+@router.post("/api/portfolio/transactions/move", response_model=TxMoveResult)
+def move_transactions(body: TxMoveIn) -> dict:
+    """Move rows to another of your portfolios in one go (splitting an account per depot, say); `previous` says
+    where each came from, so moving them back undoes it. Only between your real accounts, or between simulations."""
+    trades.ensure_migrated()
+    target = userstore.get_portfolio(body.portfolio_id)
+    if not target:
+        raise HTTPException(404, f"No portfolio {body.portfolio_id}.")
+    rows = [r for i in body.ids if (r := userstore.get_tx(i))]
+    if len(rows) != len(set(body.ids)):
+        raise HTTPException(404, "Some of these transactions are gone.")
+    modes = {p["mode"] for r in rows if (p := userstore.get_portfolio(r["portfolio_id"]))}
+    if modes - {target["mode"]}:
+        raise HTTPException(422, "Rows move only between your accounts, or between simulations.")
+    prev = userstore.move_txs(sorted(set(body.ids)), body.portfolio_id)
+    return {"moved": [userstore.get_tx(i) for i in prev], "previous": prev}
 
 
 @router.get("/api/portfolio/positions", response_model=PositionsView)
