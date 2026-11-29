@@ -20,6 +20,13 @@ have a `## X.Y.Z` section; the release workflow uses this file's section as the 
     /api/portfolio/transactions/move`, to split an account that holds several depots into one per depot; between
     frie midler of one person the tax doesn't change.
 
+- **Danske Bank imports work.** Netbank's depot export (xlsx) had every row skipped: its quantity column is
+  `Nom./Stk.` and it has no buy/sell column. The `danske` preset now matches the real layout and is verified:
+  `Ordretype` order types (`by_sign`) take the direction from the quantity's sign, `Udbytte` rows are dividends
+  with `Afreg. beløb` as the cash amount, only `Status` *Gennemført* rows are imported (`done`), a sign that
+  disagrees with the settled amount skips the row, and the fee is the settled amount less quantity × price for a
+  DKK listing (`fee_in_settlement`; another currency: 0 with a warning, `importers.fee_from_settlement`). The
+  unnamed settlement-currency column and `Depot` (the account number) are not mapped (`no_generic`).
 - **Sector ETFs: the go-to UCITS ETF per sector.** A new page, *Sector ETFs* (`/sectoretfs`, under Markets),
   shows for each sector of the rotation (the 11 GICS sectors, then 10 EU supersectors with a UCITS ETF of their own,
   `config/sector_etfs.yaml`) one go-to UCITS ETF and its peers: TER (the issuer's, with Yahoo's beside it and a

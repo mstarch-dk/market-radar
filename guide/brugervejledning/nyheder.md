@@ -14,6 +14,10 @@ Hvad der er nyt i hver version af Market Radar, med den nyeste først, og om der
 - **Flyt rækker til en anden konto** på fanen *Transactions*, fx for at få en konto pr. depot. Se [Flyt rækker til en anden konto](brugervejledning/portefolje#flyt-rækker-til-en-anden-konto).
 - **Ved opdatering** skal du ikke gøre noget.
 
+**Import fra Danske Bank virker.** Netbanks eksport af depotets transaktioner blev sprunget helt over, fordi radaren ikke fandt antallet og ikke kunne se køb fra salg. Nu læses fortegnet på antallet som køb eller salg, udbytter importeres, kun gennemførte handler tages med, og kurtagen regnes ud af afregningsbeløbet for papirer i kroner. Formatet er afprøvet på en rigtig eksport. Se [Import fra bank eller regneark](brugervejledning/portefolje#1-vælg-en-fil).
+
+- **Ved opdatering** skal du ikke gøre noget. Har du prøvet at importere en Danske-fil før, så importér den igen.
+
 **Sektor-ETF'er: hvilken ETF køber du for en sektor?** Rotationen måler sektorerne med amerikanske ETF'er, som du ikke kan købe. Den nye side *Sector ETFs* under *Markets* viser for hver sektor én go-to-UCITS-ETF og dens alternativer: TER, størrelse, akkumulerende eller udbyttebetalende, skattestatus efter positivlisten (må den ligge på en aktiesparekonto?) og afkastet i kroner og mod ACWI. Se [Sektor-ETF'er](brugervejledning/sektor-etfer).
 
 - **Listen laves med Claude:** den nye skill `/sector-etfs` læser tallene hos fondsudbyderne med link og dato, rangordner fondene efter en fast regel og vælger en go-to-fond for alle sektorer uden at spørge. Passer et valg dig ikke, så klik *Mark for replacement* på siden; næste `/sector-etfs` vælger kun en ny dér. `/sector-etfs reselect-all` vælger forfra i alle sektorer; siden siger til, når listen er ældre end {{settings:sector_etfs.stale_days}} dage.
