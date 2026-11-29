@@ -63,19 +63,30 @@ saxo:
   sell: [SOLD, SELL, SOLGT, SALG, S]
 
 danske:
+  # Netbank's depot export (xlsx): Handelsdato, Valørdato, Værdipapir, Nom./Stk., Kurs, Moms, Afreg. beløb, an
+  # unnamed settlement-currency column, Status, Ordretype, Depot. There is no buy/sell column: Ordretype is the
+  # order type and the sign of Nom./Stk. is the direction (negative = sold). Kurs is in the security's own
+  # currency, Afreg. beløb in the settlement currency (DKK) with the fee inside it, so the unnamed currency column
+  # is not the price's currency and is left out. Depot is the account number, not a portfolio name.
   label: Danske Bank (depot transactions)
-  verified: false
+  verified: true
   decimal: ","
   dayfirst: true
+  date_formats: ["%d.%m.%Y"]
   columns:
     date: [Handelsdato, Dato, Handelsdag, Trade date]
-    type: [Transaktion, Transaktionstype, Handelstype, Type, Tekst]
+    type: [Transaktion, Transaktionstype, Handelstype, Ordretype, Type, Tekst]
     name: [Fondsnavn, Papirnavn, Værdipapir, Navn]
     isin: [ISIN, Fondskode, ISIN-kode]
-    quantity: [Antal, Stk., Stk, Mængde]
+    quantity: [Antal, Nom./Stk., Stk., Stk, Mængde]
     price: [Kurs, Handelskurs, Pris]
     fee: [Kurtage, Gebyr, Omkostninger]
-    currency: [Valuta]
+    cash_amount: [Afreg. beløb, Afregningsbeløb, Beløb]
+    status: [Status]
     ext_ref: [Nota, Notanr., Notanummer, Referencenr.]
+  no_generic: [account, currency]   # never filled from generic names (see above)
   buy: [KØB, KØBT, BUY]
   sell: [SALG, SOLGT, SELL]
+  by_sign: [MARKEDSORDRE, MARKEDSO. LIMIT, LIMITORDRE]   # order types: the quantity's sign says buy or sell
+  done: [GENNEMFØRT]                                     # Status of a completed trade; other rows are skipped
+  fee_in_settlement: true   # no fee column: the fee is the settled amount less quantity × price (DKK listings)

@@ -26,7 +26,7 @@ from ..errors import Unreadable
 from ..portfolios import trades
 
 FIELDS = ["date", "type", "symbol", "isin", "name", "quantity", "price", "fee", "currency", "account", "ext_ref",
-          "cash_amount", "withholding_tax"]
+          "cash_amount", "status", "withholding_tax"]
 REQUIRED = ["date", "quantity", "price"]          # plus one of symbol / isin / name
 ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
@@ -138,9 +138,12 @@ def map_columns(columns: list[str], aliases: dict[str, list[str]]) -> dict[str, 
 
 def preset_mapping(columns: list[str], preset: str) -> dict[str, str]:
     """A preset's columns, plus generic names for fields the preset doesn't list (a 'Symbol' column in a
-    file that otherwise looks like a Danske export is still used)."""
-    m = map_columns(columns, presets()[preset]["columns"])
-    for field, col in map_columns([c for c in columns if c not in m.values()], GENERIC).items():
+    file that otherwise looks like a Danske export is still used), except the fields the preset rules out
+    (`no_generic`: a column the broker uses for something else, e.g. Danske's account number in "Depot")."""
+    p = presets()[preset]
+    m = map_columns(columns, p["columns"])
+    generic = {f: names for f, names in GENERIC.items() if f not in p.get("no_generic", [])}
+    for field, col in map_columns([c for c in columns if c not in m.values()], generic).items():
         m.setdefault(field, col)
     return m
 
@@ -290,6 +293,8 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
         return parse_number(v, marks[f])
     buy = {w.upper() for w in p.get("buy", DEFAULT_BUY)}
     sell = {w.upper() for w in p.get("sell", DEFAULT_SELL)}
+    by_sign = {w.upper() for w in p.get("by_sign", [])}     # order types: the quantity's sign says buy or sell
+    done = {w.upper() for w in p.get("done", [])}           # the status of a completed trade
     cash_words = {w.upper(): kind for kind, words in DEFAULT_CASH.items() for w in p.get(kind.lower(), words)}
     get = lambda r, f: r[mapping[f]] if f in mapping else ""  # noqa: E731
     rows, watch = [], []
@@ -303,9 +308,14 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
         word = get(r, "type").strip().upper()
         if sym.startswith(("^", "$$")) or "=" in sym:            # Yahoo index, FX and cash rows
             continue
+        status = get(r, "status").strip()
+        not_done = (f"status {status or 'blank'}: only completed trades are imported"
+                    if done and "status" in mapping and status.upper() not in done else None)
         if word in cash_words:
             amount = lambda f, r=r, i=i, unclear=unclear: num(r, i, f, unclear)
-            rows.append(_cash_row(r, i, get, cash_words[word], ident, sym, isin, name, amount, p) | {"ambiguous": unclear})
+            cash = _cash_row(r, i, get, cash_words[word], ident, sym, isin, name, amount, p) | {"ambiguous": unclear}
+            cash["skip"] = not_done or cash["skip"]
+            rows.append(cash)
             continue
         if not ident:
             continue
@@ -318,6 +328,8 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
             kind = "BUY"
         elif word in sell:
             kind = "SELL"
+        elif word in by_sign:
+            kind = "SELL" if (qty or 0) < 0 else "BUY"              # no quantity: skipped below for that
         elif not word and "type" not in mapping and qty is not None:
             kind = "SELL" if qty < 0 else "BUY"                     # no type column: the sign says it
         else:
@@ -329,7 +341,12 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
                "fee": _fee(num(r, i, "fee", unclear), get(r, "fee")),
                "currency": get(r, "currency") or None, "portfolio": get(r, "account").strip() or None,
                "ext_ref": get(r, "ext_ref") or None, "amount": None, "skip": None, "ambiguous": unclear}
-        if kind is None:
+        settled = num(r, i, "cash_amount", unclear) if kind and "cash_amount" in mapping else None
+        if p.get("fee_in_settlement") and "fee" not in mapping:
+            row["settled"] = abs(settled) if settled else None      # the fee is worked out in the preview
+        if not_done:
+            row["skip"] = not_done
+        elif kind is None:
             row["skip"] = f"not a buy or sell ({word or 'no type'})"
         elif row["date"] is None:
             row["skip"] = f"unreadable date ({get(r, 'date')!r})"
@@ -337,6 +354,9 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
             row["skip"] = "no quantity or price"
         elif row["fee"] is None:
             row["skip"] = f"unreadable fee ({get(r, 'fee')!r})"
+        elif word in by_sign and settled and (settled < 0) == (qty < 0):
+            row["skip"] = (f"the quantity ({get(r, 'quantity')}) and the settled amount ({get(r, 'cash_amount')}) "
+                           "disagree on buy or sell")
         rows.append(row)
     return rows, sorted(set(watch))
 
@@ -363,6 +383,32 @@ def _cash_row(r, i, get, kind, ident, sym, isin, name, num, p) -> dict:
     elif kind == "DIVIDEND" and not ident:
         row["skip"] = "a dividend without its instrument"
     return row
+
+
+# ---------------- the fee inside a settled amount (Danske) ----------------
+
+def fee_from_settlement(r: dict, quote_ccy: str | None) -> tuple[float, list[dict]]:
+    """The fee of a trade whose file has no fee column but a settled amount in DKK that includes it: for a listing
+    quoted in DKK, the settled amount less quantity × price (a buy pays more, a sale gets less). For a listing in
+    another currency the settled amount also holds the bank's exchange rate, so the fee can't be told apart: it is
+    0 with a warning to enter it from the trade note. A difference the wrong way is a warning too, never a guess."""
+    settled, gross = r.get("settled"), r["quantity"] * r["price"]
+    if settled is None:
+        return 0.0, [_issue("fee", "The file has no fee and no settled amount for this trade: the fee is set to 0. "
+                                   "Enter it from the trade note if there was one.")]
+    if _ccy(quote_ccy) != "DKK":
+        return 0.0, [_issue("fee", f"The file has no fee column, and the settled amount ({settled:,.2f} DKK) also holds "
+                                   f"the exchange rate from {quote_ccy or 'the listing currency'}: the fee is set to 0. "
+                                   "Enter it from the trade note if there was one.")]
+    fee = round(settled - gross if r["type"] == "BUY" else gross - settled, 2)
+    if fee < -0.01:
+        return 0.0, [_issue("fee", f"The settled amount ({settled:,.2f} DKK) is {'less' if r['type'] == 'BUY' else 'more'} "
+                                   f"than quantity × price ({gross:,.2f}): the fee is set to 0. Check the row.")]
+    return (fee if fee > 0 else 0.0), []
+
+
+def _issue(field: str, message: str) -> dict:
+    return {"level": "warning", "field": field, "message": message}
 
 
 # ---------------- the file's currency against the listing's ----------------
@@ -499,6 +545,15 @@ def preview(data: bytes, filename: str, get_market, market_has, preset: str | No
         if not r["symbol"] and r["ident"]:
             r["issues"] = [{"level": "error", "field": "symbol", "message": f"No Yahoo symbol for {r['ident']}: choose one."}]
             continue
+        quote = None
+        if r["type"] in ("BUY", "SELL") and (r.get("currency") or "settled" in r):
+            from ..sources import fxrates
+            market_has(r["symbol"])
+            quote = fxrates.currencies([r["symbol"]]).get(r["symbol"])
+        if "settled" in r:
+            r["fee"], fee_issues = fee_from_settlement(r, quote)
+        else:
+            fee_issues = []
         name = r["portfolio"]
         pid = known.get(name) if name in known else (new_ids.setdefault(name, -len(new_ids) - 1) if name else target)
         tx = {k: r[k] for k in ("symbol", "date", "type", "quantity", "price", "fee", "amount")} | {"portfolio_id": pid,
@@ -510,10 +565,8 @@ def preview(data: bytes, filename: str, get_market, market_has, preset: str | No
             continue
         if tx["symbol"]:
             market_has(tx["symbol"])
-        r["issues"] = checks.validate(tx, get_market(), others=stored + so_far)
+        r["issues"] = checks.validate(tx, get_market(), others=stored + so_far) + fee_issues
         if r["type"] in ("BUY", "SELL") and r.get("currency") and tx["symbol"]:
-            from ..sources import fxrates
-            quote = fxrates.currencies([tx["symbol"]]).get(tx["symbol"])
             r["issues"] += currency_issues(r["currency"], quote, tx["symbol"], r["fee"])
         for field, value in r.get("ambiguous") or []:
             dot, comma = parse_number(value, "."), parse_number(value, ",")
@@ -523,6 +576,7 @@ def preview(data: bytes, filename: str, get_market, market_has, preset: str | No
         so_far.append(tx | {"id": -len(so_far) - 1})
     for r in rows:
         r.pop("ambiguous", None)                           # said as warnings above
+        r.pop("settled", None)                             # the fee worked out from it, or a warning
     counts = {"rows": len(rows), "new": sum(1 for r in rows if not r["skip"] and not r["duplicate"]),
               "duplicates": sum(r["duplicate"] for r in rows), "skipped": sum(bool(r["skip"]) for r in rows),
               "errors": sum(any(i["level"] == "error" for i in r["issues"]) for r in rows),

@@ -106,9 +106,11 @@ Hver portefølje har sine egne positioner. Visningen *Total* lægger dem sammen,
 
 Vælg en CSV- eller Excel-fil, eller fold *…or paste rows from a spreadsheet* ud og indsæt rækker direkte. Under *Format* vælger du formatet eller lader radaren genkende det, og under *Into portfolio* vælger du porteføljen (standard: din standardportefølje).
 
-Listen *Format* rummer en eksport fra Yahoo Finance, som er afprøvet, og færdige formater for nogle danske banker og mæglere, fx Danske Bank, Nordea, Saxo Bank eller Nordnet. Hvilke der findes, ser du i listen. Bankernes formater er ikke afprøvet. Står din bank ikke på listen, kan du stadig importere filen med den generelle genkendelse af kolonner (se næste trin).
+Listen *Format* rummer eksporter fra Yahoo Finance og Danske Bank, som er afprøvet, og færdige formater for andre danske banker og mæglere, fx Nordea, Saxo Bank eller Nordnet. Hvilke der findes, ser du i listen. De andre bankers formater er ikke afprøvet. Står din bank ikke på listen, kan du stadig importere filen med den generelle genkendelse af kolonner (se næste trin).
 
 De ikke-afprøvede formater bygger på offentlige beskrivelser og bliver først markeret som afprøvet, når en rigtig eksport er brugt som test. Siden skriver *unverified format: check the rows below*: gennemse rækkerne med ekstra omhu.
+
+**Danske Bank:** brug depotets transaktioner fra Netbank som Excel-fil (`.xlsx`). Filen har ingen kolonne for køb eller salg: et negativt antal i *Nom./Stk.* er et salg, et positivt et køb. *Udbytte* i *Ordretype* er et udbytte med beløbet fra *Afreg. beløb*. Kun rækker med status *Gennemført* importeres; andre springes over med status som årsag. Er antallets og afregningsbeløbets fortegn uenige om køb eller salg, springes rækken over. Kurtagen står ikke i filen, men er med i afregningsbeløbet. For et papir, der handles i kroner, regnes den ud som afregningsbeløbet minus antal gange kurs. For et papir i en anden valuta rummer beløbet også bankens vekselkurs, så kurtagen sættes til 0 med en advarsel: ret den fra handelsnotaen, hvis der var kurtage. Valutakolonnen i filen er afregningens valuta, ikke kursens, og *Depot* er kontonummeret, så ingen af dem bruges: rækkerne havner i den portefølje, du vælger.
 
 ### 2. Tjek kolonnerne
 

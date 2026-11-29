@@ -156,6 +156,44 @@ def test_a_preset_still_uses_generic_columns_it_does_not_list(client):
     assert pv["symbols"][0]["chosen"] == "S4" and pv["symbols"][0]["certain"] is True
 
 
+def danske_xlsx(*rows) -> bytes:
+    """Netbank's depot export as it really is laid out (header names, an unnamed currency column, Excel numbers);
+    the rows are fictional."""
+    cols = ["Handelsdato", "Valørdato", "Værdipapir", "Nom./Stk.", "Kurs", "Moms", "Afreg. beløb", "", "Status",
+            "Ordretype", "Depot"]
+    buf = io.BytesIO()
+    pd.DataFrame([[f"{d:%d.%m.%Y}", f"{d:%d.%m.%Y}", name, qty, px, 0, amt, "DKK", status, kind, "1234567890"]
+                  for d, name, qty, px, amt, status, kind in rows], columns=cols).to_excel(buf, index=False)
+    return buf.getvalue()
+
+
+DANSKE = [(D1, "Some Corp", 10, round(P1, 2), -round(10 * round(P1, 2) + 29, 2), "Gennemført", "Markedso. limit"),
+          (D2, "Some Corp", -4, round(P2, 2), round(4 * round(P2, 2) - 29, 2), "Gennemført", "Markedsordre"),
+          (D2, "Some Corp", 6, 0, 12.5, "Gennemført", "Udbytte"),
+          (D2, "Some Corp", 3, round(P2, 2), -100, "Annulleret", "Markedsordre"),
+          (D2, "Some Corp", 2, round(P2, 2), 50, "Gennemført", "Markedsordre")]
+
+
+def test_a_danske_depot_export_reads_direction_status_dividends_and_the_fee(client, monkeypatch):
+    from radar.sources import fxrates
+    monkeypatch.setattr(fxrates, "currencies", lambda ts: {t: "DKK" for t in ts})     # a Danish listing
+    pv = _preview(client, danske_xlsx(*DANSKE), filename="1234567890.xlsx", symbols=json.dumps({"Some Corp": "S4"}))
+    assert pv["preset"] == "danske" and pv["mapping"]["quantity"] == "Nom./Stk." and pv["mapping"]["type"] == "Ordretype"
+    assert "account" not in pv["mapping"] and "currency" not in pv["mapping"] and not pv["new_portfolios"]
+    buy, sale, div, cancelled, odd = pv["rows"]
+    assert (buy["type"], buy["quantity"], buy["fee"]) == ("BUY", 10, 29.0)            # the sign says the direction
+    assert (sale["type"], sale["quantity"], sale["fee"]) == ("SELL", 4, 29.0)          # the fee from the settled amount
+    assert (div["type"], div["amount"], div["skip"]) == ("DIVIDEND", 12.5, None)
+    assert "status Annulleret" in cancelled["skip"] and "disagree on buy or sell" in odd["skip"]
+    assert "settled" not in buy and not any(i["field"] == "fee" for i in buy["issues"] + sale["issues"])
+
+
+def test_a_danske_trade_in_a_foreign_listing_has_its_fee_flagged_not_guessed(client):
+    pv = _preview(client, danske_xlsx(*DANSKE[:1]), filename="d.xlsx", symbols=json.dumps({"Some Corp": "S4"}))
+    buy = pv["rows"][0]                                                                  # S4 trades in USD
+    assert buy["fee"] == 0.0 and any(i["field"] == "fee" and "exchange rate" in i["message"] for i in buy["issues"])
+
+
 # ---------------- numbers: one decimal mark per column, Excel cells as they are (hardening 3.2) ----------------
 
 @pytest.mark.parametrize("values, mark", [
