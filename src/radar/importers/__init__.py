@@ -26,7 +26,7 @@ from ..errors import Unreadable
 from ..portfolios import trades
 
 FIELDS = ["date", "type", "symbol", "isin", "name", "quantity", "price", "fee", "currency", "account", "ext_ref",
-          "cash_amount", "status"]
+          "cash_amount", "status", "withholding_tax"]
 REQUIRED = ["date", "quantity", "price"]          # plus one of symbol / isin / name
 ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
@@ -44,6 +44,8 @@ GENERIC = {
     "account": ["account", "konto", "depot", "portfolio"],
     "ext_ref": ["id", "trade id", "reference", "nota"],
     "cash_amount": ["beløb", "net amount", "nettobeløb", "cash amount", "belopp", "beløp", "booked amount"],
+    # a dividend's tax withheld (SKAT's fields want the dividend before it and the tax itself)
+    "withholding_tax": ["withholding tax", "tax withheld", "udbytteskat", "kildeskat", "källskatt", "kildeskatt"],
 }
 DEFAULT_BUY = ["BUY", "B", "BOUGHT", "KØB", "KØBT", "K"]
 DEFAULT_SELL = ["SELL", "S", "SOLD", "SALG", "SOLGT"]
@@ -275,10 +277,10 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
     native = df.attrs.get("native", set())
     # a generic file: one decimal mark per numeric column, read from all its values; a column that shows nothing
     # follows the file's other numeric columns (a file writes its numbers one way)
-    numeric = [mapping[f] for f in ("quantity", "price", "fee", "cash_amount") if f in mapping]
+    numeric = [mapping[f] for f in ("quantity", "price", "fee", "cash_amount", "withholding_tax") if f in mapping]
     whole = infer_decimal([v for c in numeric for v in df[c]]) if decimal == "auto" and numeric else None
     marks = {f: (infer_decimal(df[mapping[f]]) or whole or "auto") if decimal == "auto" else decimal
-             for f in ("quantity", "price", "fee", "cash_amount") if f in mapping}
+             for f in ("quantity", "price", "fee", "cash_amount", "withholding_tax") if f in mapping}
 
     def num(r, i, f, notes):
         if f not in mapping:
@@ -369,6 +371,9 @@ def _cash_row(r, i, get, kind, ident, sym, isin, name, num, p) -> dict:
            "date": parse_date(get(r, "date"), p.get("date_formats"), p.get("dayfirst", True)), "type": kind,
            "quantity": None, "price": None, "fee": 0.0, "currency": "DKK", "amount": abs(amount) if amount else None,
            "portfolio": get(r, "account").strip() or None, "ext_ref": get(r, "ext_ref") or None, "skip": None}
+    wh = num("withholding_tax") if kind == "DIVIDEND" else None
+    if wh is not None:                             # not mapped or empty: not known (None), never 0
+        row["withholding_tax"] = abs(wh)
     if row["date"] is None:
         row["skip"] = f"unreadable date ({get(r, 'date')!r})"
     elif not row["amount"]:
@@ -551,7 +556,8 @@ def preview(data: bytes, filename: str, get_market, market_has, preset: str | No
             fee_issues = []
         name = r["portfolio"]
         pid = known.get(name) if name in known else (new_ids.setdefault(name, -len(new_ids) - 1) if name else target)
-        tx = {k: r[k] for k in ("symbol", "date", "type", "quantity", "price", "fee", "amount")} | {"portfolio_id": pid}
+        tx = {k: r[k] for k in ("symbol", "date", "type", "quantity", "price", "fee", "amount")} | {"portfolio_id": pid,
+                                                                                               "withholding_tax": r.get("withholding_tax")}
         if r["amount"] is not None:
             tx["currency"] = "DKK"
         r["duplicate"] = (r["ext_ref"] in refs) if r["ext_ref"] else userstore.trade_key(tx) in keys
@@ -591,7 +597,8 @@ def commit(pv: dict, filename: str, confirm_warnings: bool) -> dict:
     if bad or (warn and not confirm_warnings):
         raise ValueError(f"{len(bad)} row(s) with errors" if bad else f"{len(warn)} row(s) with warnings to confirm")
     rows = [{k: r[k] for k in ("symbol", "date", "type", "quantity", "price", "fee", "amount", "portfolio", "ext_ref")}
-            | {"note": None, "currency": "DKK" if r["amount"] is not None else None}
+            | {"note": None, "currency": "DKK" if r["amount"] is not None else None,
+               "withholding_tax": r.get("withholding_tax")}
             for r in pv["rows"] if not r["skip"] and not r["duplicate"]]
     source = pv["preset"] or "csv"
     res = userstore.add_import(rows, source, filename, replace_source=pv["snapshot"], portfolio_id=pv["portfolio_id"])

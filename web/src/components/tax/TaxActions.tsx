@@ -50,7 +50,10 @@ function Action({ a, owner, onChanged, onOpenSettings }: {
   switch (a.kind) {
     case "carried_in_missing": return <CarriedIn a={a} onChanged={onChanged} />;
     case "dividend_unbooked": return <BookDividend a={a} owner={owner} onChanged={onChanged} />;
-    case "unclassified": return <Classify a={a} owner={owner} onChanged={onChanged} />;
+    case "unclassified":
+    case "isin_missing": return <Classify a={a} owner={owner} onChanged={onChanged} />;
+    case "depot_missing":
+      return <>{a.message}{" "}<button type="button" className="btn small" onClick={onOpenSettings}>Set the depot</button></>;
     case "capital_rate_missing":
       return <>{a.message}{" "}<button type="button" className="btn small" onClick={onOpenSettings}>Set the rate</button></>;
     case "ask_fee_january":
@@ -95,9 +98,11 @@ function CarriedIn({ a, onChanged }: { a: TaxAction; onChanged: () => void }) {
 function BookDividend({ a, owner, onChanged }: { a: TaxAction; owner?: string; onChanged: () => void }) {
   const [amount, setAmount] = useState(a.estimate_dkk != null ? String(Math.round(a.estimate_dkk)) : "");
   const [day, setDay] = useState(a.date ?? "");
+  const [tax, setTax] = useState("");
   const [force, setForce] = useState(false);
   const save = useMutation({
     mutationFn: () => api.addTx({ symbol: a.symbol!, date: day, type: "DIVIDEND", amount: Number(amount), currency: "DKK",
+      withholding_tax: tax === "" ? null : Number(tax),
       portfolio_id: a.portfolio_id!, fee: 0, confirm: force, note: "booked from the Tax tab" }),
     onSuccess: onChanged,
     onError: () => setForce(true),
@@ -110,7 +115,10 @@ function BookDividend({ a, owner, onChanged }: { a: TaxAction; owner?: string; o
         estimate {a.estimate_dkk != null ? `${num(a.estimate_dkk, 0)} DKK` : "–"}</span>
       <input type="date" value={day} aria-label="Pay date" onChange={(e) => setDay(e.target.value)} />
       <input type="number" min={0} step="0.01" value={amount} size={8} aria-label={`Dividend from ${a.symbol} in DKK`}
-        onChange={(e) => setAmount(e.target.value)} /> DKK
+        onChange={(e) => setAmount(e.target.value)} /> DKK credited
+      <input type="number" min={0} step="0.01" value={tax} size={7} placeholder="tax" aria-label={`Tax withheld on ${a.symbol} in DKK`}
+        title="The tax withheld, from the dividend note (0 if none): SKAT's fields want the dividend before it"
+        onChange={(e) => setTax(e.target.value)} /> DKK withheld
       <button type="button" className="btn small" disabled={!(Number(amount) > 0) || !day || save.isPending}
         onClick={() => save.mutate()}>{force ? "Save anyway" : "Book it"}</button>
       {save.isError && <span className="neg">{save.error.message}</span>}

@@ -58,7 +58,8 @@ class CapitalIncome(Strict):
 
 ActionKind = Literal["carried_in_missing", "no_rules", "value_unknown", "gain_unknown", "lager_unknown", "unclassified",
                      "dividend_unbooked", "oversold", "capital_rate_missing", "negative_capital", "ask_fee_january",
-                     "ask_holding", "ask_settled_by_bank", "year_open"]
+                     "ask_holding", "ask_settled_by_bank", "year_open", "isin_missing",
+                     "depot_missing", "withholding_missing"]
 
 
 class TaxAction(Strict):
@@ -136,6 +137,46 @@ class TaxAccountResult(Strict):
     rest: Num = None
 
 
+class TaxFieldPart(Strict):
+    """One row in a field: a sale, a dividend (before the tax withheld), its withholding tax, a lager amount, or
+    the loss carried in."""
+    kind: Literal["realised", "dividend", "withholding", "lager", "carried_in"]
+    symbol: str | None = None
+    portfolio_id: int | None = None
+    date: str | None = None
+    amount: Num = None
+
+
+class TaxField(Strict):
+    """A field (rubrik) of the forskuds- and årsopgørelse: its amount, or missing with why (a part can't be placed
+    or valued), or not in the radar (unlisted shares and the like)."""
+    field: str
+    section: Literal["dk_withheld", "dk_not_withheld", "foreign_withheld", "foreign_tax", "foreign_not_withheld",
+                     "losses"]
+    label: str
+    amount: Num = None
+    status: Literal["ok", "missing", "not_tracked"]
+    parts: list[TaxFieldPart] = []
+    missing: list[str] = []
+
+
+class TaxFieldsCapital(Strict):
+    """Funds off the positive list: capital income, outside these fields."""
+    amount: Num = None
+    parts: list[TaxFieldPart] = []
+    missing: list[str] = []
+
+
+class TaxFieldElsewhere(Strict):
+    kind: str
+    what: str
+    note: str
+    symbol: str | None = None
+    portfolio_id: int | None = None
+    date: str | None = None
+    amount: Num = None
+
+
 class TaxPerson(Strict):
     id: int
     name: str
@@ -148,6 +189,9 @@ class TaxPerson(Strict):
     bridge_basis: Literal["estimate", "carried_in_zero"] | None = None
     bridge_income: ShareIncomeView | None = None      # what the bridge is from (on 0 carried in when that's unknown)
     positions: list[TaxPositionRow] = []
+    fields: list[TaxField] = []                       # SKAT's fields for shares and securities
+    fields_capital: TaxFieldsCapital | None = None
+    fields_elsewhere: list[TaxFieldElsewhere] = []
     complete: bool
     notes: list[str]
 
@@ -197,7 +241,8 @@ class TaxDividend(Strict):
     date: str
     portfolio_id: int
     portfolio: str
-    amount: float
+    amount: float                 # what was credited
+    withholding_tax: Num = None   # the tax withheld, DKK; null: not entered
     tax_class: TaxClass
     reason: str | None = None
 

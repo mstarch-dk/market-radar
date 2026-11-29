@@ -262,6 +262,12 @@ MIGRATIONS = [
          resolved_at TEXT,
          record_id TEXT,
          UNIQUE (sector, isin))""",
+    # the fields on SKAT's forskuds- and årsopgørelse (tax_fields.py): a dividend's foreign or Danish tax withheld
+    # (DKK; amount stays what was credited, so before tax is amount + withholding_tax; NULL: not known) and
+    # whether an account is a Danish depot (dk) or not (foreign), NULL: not said
+    ("ALTER TABLE transactions ADD COLUMN withholding_tax REAL CHECK (withholding_tax IS NULL OR "
+     "(withholding_tax >= 0 AND type = 'DIVIDEND'))",
+     "ALTER TABLE portfolios ADD COLUMN depot TEXT CHECK (depot IS NULL OR depot IN ('dk', 'foreign'))"),
 ]
 
 
@@ -385,6 +391,7 @@ def backup(reason: str) -> str | None:
 PORTFOLIO_KINDS = ("ask", "frie_midler", "pension", "other")          # the tax wrapper
 PORTFOLIO_MODES = ("real", "virtual")                                  # virtual: simulated, never "yours"
 DIVIDEND_POLICIES = ("reinvested", "cash")
+DEPOTS = ("dk", "foreign")                                             # where the account is held, for SKAT's fields
 PORTFOLIO_FIELDS = ("name", "mode", "kind", "dividends", "note", "archived")
 SCOPES = ("real", "virtual", "all")
 
@@ -453,7 +460,8 @@ def save_portfolio(p: dict, pid: int | None = None) -> int:
     unknown kind, mode or dividend policy, a name another portfolio has (NameTaken) and making a simulated
     portfolio real: its trades never happened."""
     now = timestamp()
-    for key, allowed in (("kind", PORTFOLIO_KINDS), ("mode", PORTFOLIO_MODES), ("dividends", DIVIDEND_POLICIES)):
+    for key, allowed in (("kind", PORTFOLIO_KINDS), ("mode", PORTFOLIO_MODES), ("dividends", DIVIDEND_POLICIES),
+                         ("depot", DEPOTS)):
         if p.get(key) is not None and p[key] not in allowed:
             raise ValueError(f"{key} must be one of {', '.join(allowed)}")
     vals = {k: p[k] for k in PORTFOLIO_FIELDS if k in p and (p[k] is not None or k == "note")}
@@ -472,6 +480,8 @@ def save_portfolio(p: dict, pid: int | None = None) -> int:
         vals["fee_schedule"] = json.dumps(p["fee_schedule"]) if p["fee_schedule"] else None
     if "tax_person_id" in p:                       # None: nobody (no tax estimate for the account)
         vals["tax_person_id"] = p["tax_person_id"]
+    if "depot" in p:                               # None: not said
+        vals["depot"] = p["depot"]
     with closing(connect()) as con, con:
         if vals.get("tax_person_id") is not None and not con.execute(
                 "SELECT 1 FROM tax_persons WHERE id = ?", (vals["tax_person_id"],)).fetchone():
@@ -629,7 +639,7 @@ def move_transactions(from_id: int, to_id: int, ids=None, symbols=None) -> int:
 
 
 BUNDLE_PORTFOLIO_KEYS = (*PORTFOLIO_FIELDS, "origin", "forked_at", "strategy", "params", "fee_schedule", "tags",
-                         "is_default")
+                         "is_default", "depot")
 
 
 def export_portfolios_json(scope: str = "real") -> str:
@@ -815,7 +825,8 @@ def import_tax_json(text: str) -> int:
 
 # ---------------- transactions ----------------
 
-TX_FIELDS = ("symbol", "date", "type", "quantity", "price", "fee", "amount", "currency", "fx_rate", "note", "ext_ref")
+TX_FIELDS = ("symbol", "date", "type", "quantity", "price", "fee", "amount", "currency", "fx_rate", "note", "ext_ref",
+             "withholding_tax")
 TRADE_TYPES = ("BUY", "SELL")
 CASH_TYPES = ("DEPOSIT", "WITHDRAW", "DIVIDEND", "FEE", "INTEREST")
 # every row type there is; the schema's CHECK (a migration, never edited) and api_models.TxType list the same
@@ -872,11 +883,11 @@ def _insert(con: sqlite3.Connection, row: dict, source: str, import_id: int | No
     pid = portfolio_id if portfolio_id is not None else _target(con, row)
     cur = con.execute(
         "INSERT INTO transactions (id, portfolio_id, symbol, date, type, quantity, price, fee, amount, currency, "
-        "fx_rate, note, ext_ref, source, import_id, run_id, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "fx_rate, note, ext_ref, withholding_tax, source, import_id, run_id, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (tx_id, pid, v["symbol"], str(v["date"])[:10], v["type"], v["quantity"], v["price"], v["fee"] or 0,
-         v["amount"], v["currency"], v["fx_rate"], v["note"], v["ext_ref"], source, import_id, run_id,
-         created or now, now))
+         v["amount"], v["currency"], v["fx_rate"], v["note"], v["ext_ref"], v["withholding_tax"], source, import_id,
+         run_id, created or now, now))
     return new_id(cur)
 
 
@@ -1106,7 +1117,7 @@ def set_sec_contact(email: str | None) -> str | None:
 # ---------------- CSV round trip (backup download, holdings bundle) ----------------
 
 EXPORT_COLS = ["symbol", "date", "type", "quantity", "price", "fee", "amount", "currency", "fx_rate", "portfolio",
-               "note", "source", "ext_ref"]
+               "note", "source", "ext_ref", "withholding_tax"]
 
 
 def export_transactions_csv(portfolios: list[int] | None = None) -> str:
@@ -1130,7 +1141,7 @@ def import_transactions_csv(text: str) -> int:
     rows = [{**r, "quantity": _cell_float(r.get("quantity")), "price": _cell_float(r.get("price")), "fee": _cell_float(r.get("fee")) or 0.0,
              "amount": _cell_float(r.get("amount")), "fx_rate": _cell_float(r.get("fx_rate")), "currency": r.get("currency") or None,
              "portfolio": r.get("portfolio") or r.get("account") or None, "note": r.get("note") or None,
-             "ext_ref": r.get("ext_ref") or None}
+             "ext_ref": r.get("ext_ref") or None, "withholding_tax": _cell_float(r.get("withholding_tax"))}
             for r in csv.DictReader(io.StringIO(text))]
     with closing(connect()) as con, con:
         pids = [_target(con, r, create=True) for r in rows]

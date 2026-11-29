@@ -72,6 +72,7 @@ def year(year_: int = typer.Argument(None, metavar="YEAR", help="Income year (de
                        f"(assuming {bd['assumption']})")
         if ci:
             typer.echo(f"  Capital income {_dkk(ci['base'])}: tax {_dkk(ci['tax'])}")
+        _fields(p)
         for n in p["notes"]:
             typer.echo(f"  · {n}")
     for a in v["accounts"]:
@@ -104,6 +105,42 @@ def year(year_: int = typer.Argument(None, metavar="YEAR", help="Income year (de
             typer.echo(f"  {u['symbol']} in {u['portfolio']}, {_dkk(u['value_dkk'])} DKK: {u['reason']}")
     for n in v["notes"]:
         typer.echo(f"  · {n}")
+
+
+def _fields(p: dict) -> None:
+    """The person's fields on the forskuds- and årsopgørelse (shares and securities)."""
+    fs = p.get("fields") or []
+    if not fs:
+        return
+    typer.echo("  Fields on the forskuds-/årsopgørelse (aktier og værdipapirer):")
+    for f in fs:
+        if f["status"] == "not_tracked":
+            continue
+        typer.echo(f"    {f['field']}  {_dkk(f['amount']) if f['status'] == 'ok' else 'missing':>10}  {f['label']}")
+        for m in f["missing"]:
+            typer.echo(f"           ! {m}")
+    gone = [f["field"] for f in fs if f["status"] == "not_tracked"]
+    if gone:
+        typer.echo(f"    not in the radar (unlisted shares, adviser commissions, old losses): {', '.join(gone)}")
+    cap = p.get("fields_capital") or {}
+    if cap.get("parts"):
+        typer.echo(f"    capital income from funds off the positive list (not in these fields): {_dkk(cap.get('amount'))}")
+    for e in p.get("fields_elsewhere") or []:
+        typer.echo(f"    · {e['symbol']} {e['what']} {_dkk(e['amount'])}: {e['note']}")
+
+
+@tax_app.command("depot")
+def depot(account: str = typer.Argument(..., help="The account (portfolio name)"),
+          where: str = typer.Argument(..., metavar="WHERE", help="dk | foreign | unset")):
+    """Whether an account is a Danish depot (a Danish bank or broker: Saxo, Nordnet, Danske Bank …) or a foreign
+    one: it decides fields 501/505 and 509/503 on the forskuds- and årsopgørelse."""
+    from .. import userstore
+
+    if where not in ("dk", "foreign", "unset"):
+        raise SystemExit("WHERE is dk, foreign or unset")
+    p = one_portfolio(account)
+    userstore.save_portfolio({"depot": None if where == "unset" else where}, p["id"])
+    typer.echo(f"{p['name']}: depot {where}")
 
 
 @tax_app.command("classify")

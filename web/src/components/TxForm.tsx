@@ -39,7 +39,7 @@ export function TxForm({ edit, portfolio, type, scope, lock, onDone }: {
   const [tx, setTx] = useState<TxIn>(() => edit
     ? { symbol: edit.symbol ?? "", date: edit.date, type: edit.type, quantity: edit.quantity ?? null, price: edit.price ?? null,
         fee: edit.fee, amount: edit.amount ?? null, currency: edit.currency ?? null, fx_rate: edit.fx_rate ?? null,
-        portfolio_id: edit.portfolio_id, note: edit.note ?? null, confirm: false }
+        withholding_tax: edit.withholding_tax ?? null, portfolio_id: edit.portfolio_id, note: edit.note ?? null, confirm: false }
     : { symbol: "", date: today(), type: type ?? "BUY", quantity: null, price: null, fee: 0, amount: null, fx_rate: null,
         portfolio_id: portfolio ?? null, note: null, confirm: false });
   useEffect(() => {        // a new row goes into the default portfolio unless one is chosen
@@ -135,10 +135,19 @@ export function TxForm({ edit, portfolio, type, scope, lock, onDone }: {
             )}
           </>
         ) : (
-          <label>Amount <span className="muted">(DKK)</span>
-            <input type="number" min="0" step="any" value={tx.amount ?? ""} className={fieldIssue("amount") ? "bad" : ""}
-              onChange={(e) => set({ amount: n(e.target.value), currency: "DKK" })} />
-          </label>
+          <>
+            <label>Amount <span className="muted">(DKK{tx.type === "DIVIDEND" ? ", credited" : ""})</span>
+              <input type="number" min="0" step="any" value={tx.amount ?? ""} className={fieldIssue("amount") ? "bad" : ""}
+                onChange={(e) => set({ amount: n(e.target.value), currency: "DKK" })} />
+            </label>
+            {tx.type === "DIVIDEND" && (
+              <label>Tax withheld <span className="muted">(DKK)</span>
+                <input type="number" min="0" step="any" value={tx.withholding_tax ?? ""} placeholder="not known"
+                  className={fieldIssue("withholding_tax") ? "bad" : ""} onChange={(e) => set({ withholding_tax: n(e.target.value) })} />
+                <span className="hint">from the dividend note; 0 if none. SKAT&apos;s fields want the dividend before it</span>
+              </label>
+            )}
+          </>
         )}
         <label>Portfolio
           <select value={tx.portfolio_id ?? ""} onChange={(e) => set({ portfolio_id: e.target.value ? Number(e.target.value) : null })}

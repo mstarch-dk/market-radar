@@ -2,6 +2,14 @@
 # tax ministry, each with its source and the day it was checked. An estimate, not tax advice: the årsopgørelse wins.
 # A year without a block, or without `verified`, gives "no rules for <year>": the engine never reuses another
 # year's numbers. Add a year by copying the last block and checking every number against its source.
+#
+# `fields`: how the amounts are placed in the fields (rubrikker) of the forskuds- and årsopgørelse
+# (model/taxfields.py, which holds the field numbers and their texts: the same on both). Checked here is the country
+# list for field 503, which SKAT gives as examples ("fx Grønland, Kenya, Malaysia og Spanien"), so it may be longer.
+fields:
+  verified: "2026-11-29"
+  dividend_503_countries: [GL, KE, MY, ES]
+  source: https://skat.dk/hjaelp/blanketter/04-skat-oplysningsskema-og-forskud-personer/04054-specifikation-af-udbytte-af-udenlandske-aktier-optaget-til-handel-paa-et-reguleret-marked-eller-en-multilateral-handelsfacilitet-i-dansk-depot
 years:
   2025:
     verified: "2026-10-25"

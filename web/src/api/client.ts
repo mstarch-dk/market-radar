@@ -98,6 +98,7 @@ export type TaxAction = S["TaxAction"];
 export type TaxBound = S["TaxBound"];
 export type TaxPositionRow = S["TaxPositionRow"];
 export type TaxAccountResult = S["TaxAccountResult"];
+export type TaxField = S["TaxField"];
 export type TxMoveResult = S["TxMoveResult"];
 export type TaxPersonView = S["TaxPersonView"];
 export type TaxPersonIn = S["TaxPersonIn"];
