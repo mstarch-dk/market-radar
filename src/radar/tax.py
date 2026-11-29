@@ -24,6 +24,7 @@ import pandas as pd
 
 from . import userstore
 from .model import tax as tm
+from .model import taxfields
 from .portfolios import performance, taxinputs, taxrules
 from .sources import positive_list
 
@@ -269,8 +270,10 @@ def _dividends(c: _Ctx, fm: list[dict], year: int) -> list[dict]:
         for r in c.rows[p["id"]]:
             if r["type"] == "DIVIDEND" and _in_year(r["date"], year):
                 k, why = c.cls(r["symbol"], year)
+                wh = r.get("withholding_tax")
                 out.append({"symbol": r["symbol"], "date": str(r["date"])[:10], "portfolio_id": p["id"],
-                            "portfolio": p["name"], "amount": float(r["amount"]), "tax_class": k, "reason": why})
+                            "portfolio": p["name"], "amount": float(r["amount"]),
+                            "withholding_tax": None if wh is None else float(wh), "tax_class": k, "reason": why})
     return out
 
 
@@ -396,8 +399,8 @@ def _person_year(c: _Ctx, person: dict, fm: list[dict], year: int, openings: lis
         unpaid = _missing_dividends(c, fm, y) if y == year else []
         lager = [dict(row, portfolio_id=p["id"], portfolio=p["name"]) for p in fm for row in _lager_rows(c, p, y)]
         known_sales = [s["gain"] for s in sales if s["tax_class"] in SHARE_CLASSES and s["gain"] is not None]
-        share_div = sum(d["amount"] for d in divs if d["tax_class"] in (*SHARE_CLASSES, "pl_fund"))
-        capital_div = sum(d["amount"] for d in divs if d["tax_class"] == "fund")
+        share_div = sum(_before_tax(d) for d in divs if d["tax_class"] in (*SHARE_CLASSES, "pl_fund"))
+        capital_div = sum(_before_tax(d) for d in divs if d["tax_class"] == "fund")
         pl = [x["gain"] for x in lager if x["tax_class"] == "pl_fund" and x["gain"] is not None]
         capital = sum(x["gain"] for x in lager if x["tax_class"] == "fund" and x["gain"] is not None) + capital_div
         missing = [f"{s['symbol']} sold {s['date']}: gain unknown (a trade's DKK rate is missing)"
@@ -482,7 +485,18 @@ def _person_year(c: _Ctx, person: dict, fm: list[dict], year: int, openings: lis
                                         limit=r.share_income.progression_limit, listed_offsets=r.losses.listed_offsets)
                 if not unpaid and not other_open:
                     kind, assumption = "at_most", "nothing carried in from earlier years"
+            placed = taxfields.place(sales, divs, lager, si.listed_loss_in if si else None,
+                                     isins={s: (c.inst.get(s) or {}).get("isin") for s in c.kinds},
+                                     depots={p["id"]: p.get("depot") for p in fm},
+                                     countries_503=_countries_503(), unbooked=unpaid)
+            names = {p["id"]: p["name"] for p in fm}
+            for a in placed.actions:
+                if a["kind"] == "depot_missing":
+                    a["message"] = f"{names.get(a['portfolio_id'])}: " + a["message"]
+                acts.append(a | who)
             res = {"share_income": asdict(si) if si else None, "bases": bases,
+                   "fields": [asdict(f) for f in placed.fields], "fields_capital": placed.capital,
+                   "fields_elsewhere": placed.elsewhere,
                    "capital_income": {"base": base, "rate": rate,
                                       "tax": None if base is None else tm.capital_tax(base, rate)},
                    "realised": sales, "dividends": divs, "lager": lager,
@@ -496,6 +510,17 @@ def _person_year(c: _Ctx, person: dict, fm: list[dict], year: int, openings: lis
                    "actions": acts,
                    "complete": si is not None and not missing and not unknown and not unpaid and not capital_open}
     return res | {"notes": notes}
+
+
+def _before_tax(d: dict) -> float:
+    """A dividend before the tax withheld (what share income counts); the amount credited when that isn't entered
+    (then a lower bound, and the fields say so)."""
+    return d["amount"] + (d.get("withholding_tax") or 0.0)
+
+
+def _countries_503() -> list[str] | None:
+    f = taxrules.fields()
+    return None if f is None else list(f.dividend_503_countries)
 
 
 # ---------------- the report ----------------
@@ -584,6 +609,8 @@ def year_report(market: Market, year: int, portfolio_ids: list[int] | None = Non
                                 "bound": py.get("bound"), "bridge": py.get("bridge", []),
                                 "bridge_basis": py.get("bridge_basis"), "bridge_income": py.get("bridge_income"),
                                 "positions": py.get("positions", []),
+                                "fields": py.get("fields", []), "fields_capital": py.get("fields_capital"),
+                                "fields_elsewhere": py.get("fields_elsewhere", []),
                                 "complete": py["complete"], "notes": py["notes"]})
         head["actions"] += py.get("actions", [])
     head["unknown"] = _unknown_holdings(c, chosen, year)

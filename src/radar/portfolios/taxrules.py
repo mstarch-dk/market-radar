@@ -41,3 +41,10 @@ def years() -> list[int]:
 def sources(year: int) -> list[str]:
     r = rules(year)
     return list(dict.fromkeys([r.share_income.source, r.ask.source, r.pension.source, r.losses.source]))
+
+
+def fields():
+    """How amounts are placed in SKAT's fields (config/tax_dk.yaml `fields`), or None when not there or not
+    verified."""
+    f = load().fields
+    return f if f is not None and f.verified is not None else None

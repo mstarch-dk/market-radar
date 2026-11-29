@@ -66,6 +66,35 @@ Skriv din mæglers tal i feltet, og vælg, hvad det er (*Result this year*, *Rea
 
 Et beløb, der ikke kan regnes (en manglende kurs eller valutakurs), står som –, aldrig som 0. Hold musen over det for at se hvorfor.
 
+## Felterne på forskuds- og årsopgørelsen
+
+Under tabellen pr. papir viser fanen *fields on the forskuds- and årsopgørelse*: årets beløb sat ind i felterne (rubrikkerne) i afsnittet *Aktier og værdipapirer*, i skemaets rækkefølge. Felterne er de samme på forskudsopgørelsen og årsopgørelsen. Til årsopgørelsen kan du sammenligne med det, banken har indberettet. Til forskudsopgørelsen for næste år er årets tal et udgangspunkt: ret dem til det, du venter at sælge og få i udbytte næste år. Klik på et felt for at se, hvilke salg, udbytter og lagerbeløb det består af.
+
+Hvert beløb lægges i ét felt efter tre ting: beskatningen (aktie, fond på positivlisten, dansk udloddende fond), landet i ISIN-koden (DK eller et andet land) og om kontoen er et dansk depot.
+
+| Felt | Det, radaren lægger i feltet |
+|---|---|
+| 501 | Udbytte før udbytteskat af danske aktier og fonde i dansk depot |
+| 505 | Det samme uden for dansk depot |
+| 502 | Realiseret gevinst og tab på danske aktier og danske udloddende fonde |
+| 345 | Lager på danske fonde på positivlisten |
+| 509 | Udbytte før udbytteskat af udenlandske aktier og fonde i dansk depot |
+| 503 | Udenlandsk udbytte uden for dansk depot, og udbytte fra lande, SKAT nævner særskilt (Grønland, Kenya, Malaysia, Spanien) |
+| 540 | Udenlandsk udbytteskat på udbytterne i felt 509 |
+| 539 | Udenlandsk udbytteskat uden for dansk depot |
+| 504 | Realiseret gevinst og tab på udenlandske aktier |
+| 375 | Lager på udenlandske fonde på positivlisten (de fleste UCITS-ETF'er, ISIN fra IE eller LU) |
+| 849 | Tab på børsnoterede aktier, der føres ind i året fra tidligere år |
+
+Et tab står med minus, som skemaet beder om. Et felt, der intet indeholder, står med 0.
+
+- **Ikke i radaren**: felt 310, 312, 313, 314, 316, 624 og 890 gælder unoterede aktier, provision fra en rådgiver og tab fra 2002–2005. Radaren holder kun børsnoterede papirer, så de står som ikke i radaren, ikke som 0. Har du sådanne indtægter, skriver du dem selv.
+- **Mangler**: kan et beløb ikke placeres eller kendes, står feltet som *missing* med årsagen, og det, du skal gøre, står under *What to do*. Det sker, når et papir mangler ISIN-kode, når kontoens depot ikke er angivet, når et udbytte mangler den tilbageholdte skat, eller når en gevinst ikke kan regnes. Et felt viser aldrig en delsum.
+- **Spansk udbytte og de andre lande i felt 503**: skatten, der er tilbageholdt, hører til et andet felt; fanen nævner beløbet under tabellen. SKAT skriver "fx" om landene, så listen kan være længere. Den står i `config/tax_dk.yaml`.
+- **Fonde uden for positivlisten** er kapitalindkomst og hører ikke til disse felter. Fanen viser beløbet under tabellen.
+- **Aktiesparekontoen** har intet felt: banken afregner skatten og trækker den fra kontoen.
+- **Danske akkumulerende fonde**: radaren regner alle danske fonde på positivlisten som investeringsselskaber med lager (felt 345). Er fonden en akkumulerende investeringsforening, der ikke er et investeringsselskab, hører gevinsten i felt 502. Det står i fondens faktaark.
+
 ## Sådan regner radaren
 
 - **Beløb i kroner.** Hver handel omregnes med sin egen valutakurs (feltet *DKK per …*), ellers med Yahoos kurs den dag, som på [Afkast over tid](brugervejledning/afkast). Værdierne ved årets start og slut er lukkekursen den sidste handelsdag, ikke de udbyttejusterede kurser: udbytte er indkomst for sig.
@@ -74,7 +103,7 @@ Et beløb, der ikke kan regnes (en manglende kurs eller valutakurs), står som �
 - **Aktiesparekonto og pension**: afkastet er værdien ved årets slut minus værdien ved årets start, minus indbetalinger, plus udbetalinger. Udbytte er med i værdien.
 - **Klassificering pr. år.** En aktie er realisationsbeskattet aktieindkomst. En fond, hvis ISIN står på det års positivliste, er lagerbeskattet aktieindkomst; en udenlandsk fond, der ikke gør, er lagerbeskattet kapitalindkomst. Forlader en ETF listen, skifter den derfor beskatning i det år, den forsvinder, og på en aktiesparekonto får du en advarsel.
 - **Fremførsel** regnes fra kontoens første år: negativ skat på aktiesparekonto og pension, tab på børsnoterede aktier og negativ aktieindkomst pr. person. Har et tidligere år ingen satser, kendes det fremførte ikke, og året viser grundlaget uden skat, indtil du skriver beløbene fra din årsopgørelse ind under *Losses carried in* (se nedenfor). De erstatter radarens egen optælling fra det år.
-- **Udbytte** tæller med det beløb, du har bogført som udbytte. Radaren kan se på kurserne, hvornår en aktie er gået ex-udbytte. Ejede du den dagen før, og er der ikke bogført et udbytte fra en uge før til 45 dage efter, står udbyttet som ukendt, og noten nævner aktien og datoen. En ex-dag, der er yngre end 45 dage, er måske ikke udbetalt endnu og tælles ikke med.
+- **Udbytte** tæller før den tilbageholdte skat: det beløb, du har bogført, plus *Tax withheld*. Er skatten ikke skrevet ind, tæller det bogførte beløb, og felterne for udbytte står som manglende. Radaren kan se på kurserne, hvornår en aktie er gået ex-udbytte. Ejede du den dagen før, og er der ikke bogført et udbytte fra en uge før til 45 dage efter, står udbyttet som ukendt, og noten nævner aktien og datoen. En ex-dag, der er yngre end 45 dage, er måske ikke udbetalt endnu og tælles ikke med.
 - **Negativ kapitalindkomst** giver ingen skat her. Den sænker skatten af din øvrige indkomst med et beløb, der afhænger af den indkomst, så den regnes ikke med.
 
 Satserne står i `config/tax_dk.yaml`, ét afsnit pr. år, hvert tal med kilde og den dato, det er tjekket. Et år uden tjekkede satser viser beløbene, men ingen skat: radaren låner aldrig et andet års tal.
@@ -88,6 +117,10 @@ Satserne står i `config/tax_dk.yaml`, ét afsnit pr. år, hvert tal med kilde o
 - **Losses carried in**: det, din årsopgørelse for året før fører ind i et år. Vælg året, beløbet føres ind i, puljen (*ASK: negative tax*, *Pension: negative tax*, *Listed-share loss* eller *Negative share income*), kontoen eller personen og beløbet i kroner. Beløbet erstatter radarens egen optælling fra det år, så din seneste årsopgørelse er nok, også når dine handler i radaren går længere tilbage end satserne. Fremføres der intet, så skriv 0: det er også et svar. For en person gælder et beløb for begge puljer; den, du ikke skriver, fører 0 ind.
 
 Det fremførte kan du også skrive direkte under *What to do*, hvor året, puljen og ejeren er udfyldt.
+
+Ved hver konto med frie midler vælger du også **depot**: *Danish depot* for en dansk bank eller mægler (Saxo, Nordnet, Danske Bank og lignende) eller *foreign depot*. Det afgør, om udbytte står i felt 501 og 509 eller i 505 og 503. Radaren gætter det ikke. Det samme kan gøres med `radar tax depot KONTO dk`.
+
+Ved et udbytte skriver du **Tax withheld**: den skat, der er trukket, i kroner, fra udbyttenotaen (0, hvis der ikke er trukket noget). *Amount* er det, der er sat ind på kontoen. Har din mæglers fil en kolonne med udbytteskat (fx *Udbytteskat* eller *Withholding tax*), læser importen den.
 
 En beholdning, radaren ikke kan afgøre beskatningen af, retter du under *What to do*: skriv ISIN-koden (så positivlisten kan tjekkes), eller vælg beskatningen. En dansk fond uden for positivlisten skal du selv angive som *Danish distributing fund*, hvis den er udloddende. Det samme kan gøres med `radar tax isin SYMBOL ISIN` og `radar tax classify SYMBOL KLASSE`.
 
@@ -103,12 +136,14 @@ ISIN-koder hentes automatisk, første gang en beholdning ses: fra din import (de
 | `uv run radar tax classify SYMBOL stock\|pl_fund\|fund\|dk_distributing\|auto` | Sæt beskatningen (`auto`: ud fra ISIN og positivlisten igen) |
 | `uv run radar tax person list\|add\|set` | Personer, deres sats på kapitalindkomst (`--capital-rate 0.37`) og konti (`--account`) |
 | `uv run radar tax opening list\|add\|remove` | Fremførte tab fra din årsopgørelse (`--amount 0`: intet fremført) |
+| `uv run radar tax depot KONTO dk\|foreign\|unset` | Om kontoen er et dansk depot (afgør felterne for udbytte) |
 
 ## Hvad radaren regner med, og hvad den ikke gør
 
 **Med:**
 
 - Gennemsnitsmetoden i kroner pr. person over konti med frie midler, med kurtage ved køb og salg
+- Beløbene i felterne på forskuds- og årsopgørelsen for børsnoterede aktier og fonde
 - Lagerbeskatning af fonde på og uden for positivlisten, år for år efter det års liste
 - Aktiesparekontoen og pension som ét lagerbeskattet regnskab med fremført negativ skat
 - Tab på børsnoterede aktier modregnet i gevinst, udbytte og lagergevinst på positivlistefonde, resten fremført
@@ -119,7 +154,7 @@ ISIN-koder hentes automatisk, første gang en beholdning ses: fra din import (de
 
 - Overførsel af uudnyttet progressionsgrænse eller tab mellem ægtefæller
 - Unoterede aktier, obligationer og anden kapitalindkomst uden for radaren
-- Udenlandsk kildeskat på udbytte: udbytte tæller med det beløb, du har bogført, og skønnet under *What to do* er før skat
+- Udenlandsk kildeskat som nedslag i skatten: den vises i felt 540 og 539, men trækkes ikke fra radarens skattetal. Skønnet over ikke-bogført udbytte under *What to do* er før skat
 - Skatteværdien af negativ aktieindkomst mod anden skat: den vises kun som fremført
 - Betingelserne for at få fradrag for tab (rettidig indberetning til SKAT)
 - Lukning af en aktiesparekonto og skat ved udbetaling af pension

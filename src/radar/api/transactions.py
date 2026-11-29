@@ -39,6 +39,7 @@ def _tx_row(body: TxIn) -> dict:
             "quantity": body.quantity if trade else None, "price": body.price if trade else None,
             "fee": (body.fee or 0.0) if trade else 0.0, "amount": None if trade else body.amount,
             "currency": None if trade else (body.currency or "DKK").upper(), "fx_rate": body.fx_rate if trade else None,
+            "withholding_tax": body.withholding_tax if body.type == "DIVIDEND" else None,
             "portfolio_id": body.portfolio_id, "note": body.note or None}
 
 

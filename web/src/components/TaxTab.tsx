@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, type Portfolio } from "../api/client";
 import { num } from "../lib/format";
 import { TaxActions } from "./tax/TaxActions";
+import { TaxFields } from "./tax/TaxFields";
 import { PersonBridge, PoolBridge } from "./tax/TaxBridge";
 import { TaxPositions } from "./tax/TaxPositions";
 import { TaxReconcile } from "./tax/TaxReconcile";
@@ -24,6 +25,12 @@ function TaxSettings({ portfolios, onSaved, open, onToggle }: {
     mutationFn: ({ p, person }: { p: Portfolio; person: number | null }) => api.editPortfolio(p.id, {
       name: p.name, mode: p.mode, kind: p.kind, dividends: p.dividends, note: p.note, archived: p.archived, tags: p.tags,
       tax_person_id: person }),
+    onSuccess: done,
+  });
+  const depot = useMutation({
+    mutationFn: ({ p, d }: { p: Portfolio; d: "dk" | "foreign" | null }) => api.editPortfolio(p.id, {
+      name: p.name, mode: p.mode, kind: p.kind, dividends: p.dividends, note: p.note, archived: p.archived, tags: p.tags,
+      depot: d }),
     onSuccess: done,
   });
   const rate = useMutation({
@@ -51,7 +58,15 @@ function TaxSettings({ portfolios, onSaved, open, onToggle }: {
             onChange={(e) => owner.mutate({ p, person: e.target.value ? Number(e.target.value) : null })}>
             <option value="">nobody (no estimate)</option>
             {(persons.data ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select></li>))}</ul>
+          </select>
+          {p.kind === "frie_midler" && <>{" "}
+            <select value={p.depot ?? ""} aria-label={`Depot of ${p.name}`}
+              title="Where the account is held: it decides fields 501/505 and 509/503 on the forskuds- and årsopgørelse"
+              onChange={(e) => depot.mutate({ p, d: (e.target.value || null) as "dk" | "foreign" | null })}>
+              <option value="">depot: not said</option>
+              <option value="dk">Danish depot</option>
+              <option value="foreign">foreign depot</option>
+            </select></>}</li>))}</ul>
       <h3>Rate on capital income</h3>
       <p className="small muted">Your marginal rate on capital income depends on the rest of your income, so the radar
         doesn&apos;t guess it. Leave it empty and capital income is shown without a tax.</p>
@@ -127,6 +142,7 @@ export function TaxTab({ portfolios }: { portfolios: Portfolio[] }) {
             {v.accounts.filter((a) => a.pool).map((a) => <PoolBridge key={a.id} a={a} />)}
           </div>
           {v.persons.map((p) => <TaxPositions key={p.id} p={p} v={v} />)}
+          {v.persons.map((p) => <TaxFields key={p.id} p={p} v={v} />)}
           {v.accounts.filter((a) => a.kind === "frie_midler" && a.result).map((a) => <TaxReconcile key={a.id} a={a} year={v.year} />)}
           {v.accounts.some((a) => a.kind === "other" || (a.kind === "frie_midler" && a.person_id == null)) && (
             <ul className="small muted">{v.accounts.filter((a) => a.kind === "other" || (a.kind === "frie_midler" && a.person_id == null))

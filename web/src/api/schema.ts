@@ -3814,6 +3814,8 @@ export interface components {
             fee: number;
             /** Amount */
             amount?: number | null;
+            /** Withholding Tax */
+            withholding_tax?: number | null;
             /** Currency */
             currency?: string | null;
             /** Portfolio */
@@ -5120,6 +5122,8 @@ export interface components {
             fee_schedule?: components["schemas"]["FeeSchedule"] | null;
             /** Tax Person Id */
             tax_person_id?: number | null;
+            /** Depot */
+            depot?: ("dk" | "foreign") | null;
             /** Note */
             note?: string | null;
             /** Archived */
@@ -5176,6 +5180,8 @@ export interface components {
             fee_schedule?: components["schemas"]["FeeSchedule"] | null;
             /** Tax Person Id */
             tax_person_id?: number | null;
+            /** Depot */
+            depot?: ("dk" | "foreign") | null;
         };
         /** PortfolioRef */
         PortfolioRef: {
@@ -7273,7 +7279,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "carried_in_missing" | "no_rules" | "value_unknown" | "gain_unknown" | "lager_unknown" | "unclassified" | "dividend_unbooked" | "oversold" | "capital_rate_missing" | "negative_capital" | "ask_fee_january" | "ask_holding" | "ask_settled_by_bank" | "year_open";
+            kind: "carried_in_missing" | "no_rules" | "value_unknown" | "gain_unknown" | "lager_unknown" | "unclassified" | "dividend_unbooked" | "oversold" | "capital_rate_missing" | "negative_capital" | "ask_fee_january" | "ask_holding" | "ask_settled_by_bank" | "year_open" | "isin_missing" | "depot_missing" | "withholding_missing";
             /**
              * Severity
              * @enum {string}
@@ -7361,6 +7367,8 @@ export interface components {
             portfolio: string;
             /** Amount */
             amount: number;
+            /** Withholding Tax */
+            withholding_tax?: number | null;
             /**
              * Tax Class
              * @enum {string}
@@ -7368,6 +7376,94 @@ export interface components {
             tax_class: "stock" | "pl_fund" | "fund" | "dk_distributing" | "unknown";
             /** Reason */
             reason?: string | null;
+        };
+        /**
+         * TaxField
+         * @description A field (rubrik) of the forskuds- and årsopgørelse: its amount, or missing with why (a part can't be placed
+         *     or valued), or not in the radar (unlisted shares and the like).
+         */
+        TaxField: {
+            /** Field */
+            field: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "dk_withheld" | "dk_not_withheld" | "foreign_withheld" | "foreign_tax" | "foreign_not_withheld" | "losses";
+            /** Label */
+            label: string;
+            /** Amount */
+            amount?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "missing" | "not_tracked";
+            /**
+             * Parts
+             * @default []
+             */
+            parts: components["schemas"]["TaxFieldPart"][];
+            /**
+             * Missing
+             * @default []
+             */
+            missing: string[];
+        };
+        /** TaxFieldElsewhere */
+        TaxFieldElsewhere: {
+            /** Kind */
+            kind: string;
+            /** What */
+            what: string;
+            /** Note */
+            note: string;
+            /** Symbol */
+            symbol?: string | null;
+            /** Portfolio Id */
+            portfolio_id?: number | null;
+            /** Date */
+            date?: string | null;
+            /** Amount */
+            amount?: number | null;
+        };
+        /**
+         * TaxFieldPart
+         * @description One row in a field: a sale, a dividend (before the tax withheld), its withholding tax, a lager amount, or
+         *     the loss carried in.
+         */
+        TaxFieldPart: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "realised" | "dividend" | "withholding" | "lager" | "carried_in";
+            /** Symbol */
+            symbol?: string | null;
+            /** Portfolio Id */
+            portfolio_id?: number | null;
+            /** Date */
+            date?: string | null;
+            /** Amount */
+            amount?: number | null;
+        };
+        /**
+         * TaxFieldsCapital
+         * @description Funds off the positive list: capital income, outside these fields.
+         */
+        TaxFieldsCapital: {
+            /** Amount */
+            amount?: number | null;
+            /**
+             * Parts
+             * @default []
+             */
+            parts: components["schemas"]["TaxFieldPart"][];
+            /**
+             * Missing
+             * @default []
+             */
+            missing: string[];
         };
         /** TaxLager */
         TaxLager: {
@@ -7458,6 +7554,17 @@ export interface components {
              * @default []
              */
             positions: components["schemas"]["TaxPositionRow"][];
+            /**
+             * Fields
+             * @default []
+             */
+            fields: components["schemas"]["TaxField"][];
+            fields_capital?: components["schemas"]["TaxFieldsCapital"] | null;
+            /**
+             * Fields Elsewhere
+             * @default []
+             */
+            fields_elsewhere: components["schemas"]["TaxFieldElsewhere"][];
             /** Complete */
             complete: boolean;
             /** Notes */
@@ -7763,6 +7870,8 @@ export interface components {
             currency?: string | null;
             /** Fx Rate */
             fx_rate?: number | null;
+            /** Withholding Tax */
+            withholding_tax?: number | null;
             /** Portfolio Id */
             portfolio_id?: number | null;
             /** Note */
@@ -7829,6 +7938,8 @@ export interface components {
             currency?: string | null;
             /** Fx Rate */
             fx_rate?: number | null;
+            /** Withholding Tax */
+            withholding_tax?: number | null;
             /** Note */
             note?: string | null;
             /** Source */

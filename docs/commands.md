@@ -162,6 +162,9 @@ Always run Python through uv; the frontend uses pnpm.
 - `uv run radar tax person list|add|set NAME [--capital-rate R] [--account NAME…] [--rename NEW]` / `tax opening
   list|add|remove [--pool P --year Y --amount DKK --portfolio NAME | --person NAME] [--id N]`: tax persons (who owns
   which account, the marginal rate on capital income) and the losses carried in from before the history.
+- `uv run radar tax depot ACCOUNT dk|foreign|unset`: whether a frie midler account is a Danish depot; with each
+  dividend's `withholding_tax` and each holding's ISIN country it places the year in SKAT's fields (501, 502, 509, 540,
+  504, 345, 375, 849 …; `model/taxfields.py`), which `tax year` prints per person and the Tax tab shows.
 - `uv run radar calendar [NAME…] [--tag T] [--scope real|virtual|all] [--days N] [--json]`: the calendar
   (`agenda.py`) of the chosen portfolios (default: your real ones): the high items of the next `calendar.soon_days`,
   then every item by week (earnings and ex-dividend dates of held and watched stocks, journal reviews, proposal time

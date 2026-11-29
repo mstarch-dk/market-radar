@@ -44,7 +44,7 @@ def _save_portfolio(body: PortfolioIn, pid: int | None = None) -> dict:
     if pid is not None:
         portfolio_or_404(pid)
     data = body.model_dump()
-    for key in ("fee_schedule", "tax_person_id"):
+    for key in ("fee_schedule", "tax_person_id", "depot"):
         if key not in body.model_fields_set:             # an older client: keep it as it is
             data.pop(key)
     try:

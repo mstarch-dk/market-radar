@@ -220,6 +220,7 @@ def test_cli_tax(built):
     assert "SIMONLY" not in run("tax", "classify")                                      # simulations pay no tax
     assert "THEME1: IE00B4L5Y983" in run("tax", "isin", "THEME1", "IE00B4L5Y983")
     assert "S1: stock" in run("tax", "classify", "S1", "stock")
+    assert "frie midler: depot dk" in run("tax", "depot", "frie midler", "dk")
     assert "isn't an ISIN" in run("tax", "isin", "THEME1", "nope", code=1)
     assert "Saved Partner" in run("tax", "person", "add", "Partner", "--capital-rate", "0.37")
     assert "Saved Partner" in run("tax", "person", "set", "Partner", "--account", "frie midler")

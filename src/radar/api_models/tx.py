@@ -32,6 +32,7 @@ class TxIn(Strict):
     amount: float | None = None
     currency: str | None = None
     fx_rate: float | None = None           # trades: DKK per unit of price as booked (default: Yahoo's rate)
+    withholding_tax: float | None = Field(None, ge=0)   # a dividend: the tax withheld, DKK (amount is what was credited)
     portfolio_id: int | None = None        # default: the default portfolio
     note: str | None = None
     confirm: bool = False                  # save despite warnings (errors always block)
@@ -51,6 +52,7 @@ class TxRow(Strict):
     amount: Num = None                     # cash rows, in `currency`
     currency: str | None = None
     fx_rate: Num = None                    # DKK per unit of price, as booked (optional)
+    withholding_tax: Num = None            # a dividend: the tax withheld, DKK; null: not known
     note: str | None = None
     source: str
     import_id: int | None = None
@@ -155,6 +157,7 @@ class ImportRow(Strict):
     price: Num = None
     fee: float = 0.0
     amount: Num = None                     # cash rows, in DKK
+    withholding_tax: Num = None            # a dividend's tax withheld, DKK (null: not in the file)
     currency: str | None = None
     portfolio: str | None = None           # named in the file (its account column)
     ext_ref: str | None = None

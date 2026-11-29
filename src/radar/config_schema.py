@@ -551,8 +551,25 @@ class TaxYear(_Section):
     losses: _LossRules
 
 
+class TaxFields(_Section):
+    """How the estimate's amounts are placed in the fields of SKAT's forskuds- and årsopgørelse (tax_fields.py):
+    the countries whose dividends go in field 503 instead of 509 (SKAT names them as examples, so the list may be
+    longer), with its source and the day it was checked."""
+    verified: date | None = None
+    dividend_503_countries: list[str]
+    source: str
+
+    @model_validator(mode="after")
+    def _codes(self) -> TaxFields:
+        bad = [c for c in self.dividend_503_countries if len(c) != 2 or not c.isupper()]
+        if bad:
+            raise ValueError(f"dividend_503_countries: two-letter ISIN country codes, not {bad}")
+        return self
+
+
 class TaxRules(_Section):
     years: dict[int, TaxYear]
+    fields: TaxFields | None = None
 
 
 def check_tax(raw: dict, source: str = "config/tax_dk.yaml") -> TaxRules:

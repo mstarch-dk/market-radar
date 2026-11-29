@@ -86,6 +86,7 @@ class Portfolio(Strict):
     params: dict[str, Any] | None = None
     fee_schedule: FeeSchedule | None = None
     tax_person_id: int | None = None       # who owns the account for the tax estimate (none: no estimate)
+    depot: Literal["dk", "foreign"] | None = None   # a Danish depot or not, for SKAT's fields (none: not said)
     note: str | None = None
     archived: bool
     tags: list[str]
@@ -107,6 +108,7 @@ class PortfolioIn(Strict):
     tags: list[str] = []
     fee_schedule: FeeSchedule | None = None    # left out: kept as it is; null: removed
     tax_person_id: int | None = None           # left out: kept as it is; null: nobody
+    depot: Literal["dk", "foreign"] | None = None   # left out: kept as it is; null: not said
 
 
 class TagsIn(Strict):
