@@ -30,13 +30,19 @@ export const posCols = (byPortfolio: boolean, portfolioLabel = "Portfolio"): Col
 ];
 
 /** The transactions table; Edit/Delete only when handlers are given (a simulation's rows are read-only). */
-export const txCols = ({ portfolioLabel = "Portfolio", showPortfolio = true, onEdit, onDelete, busy }: {
+export const txCols = ({ portfolioLabel = "Portfolio", showPortfolio = true, onEdit, onDelete, busy, selected, onSelect }: {
   portfolioLabel?: string;
   showPortfolio?: boolean;
   onEdit?: (t: TxRow) => void;
   onDelete?: (t: TxRow) => void;
   busy?: boolean;
+  /** Tick rows (to move them to another account); the ticked ids. */
+  selected?: Set<number>;
+  onSelect?: (t: TxRow, on: boolean) => void;
 } = {}): Col<TxRow>[] => [
+  ...(selected && onSelect ? [{ key: "pick", label: "", name: "Select", csv: false as const, render: (t: TxRow) => (
+    <input type="checkbox" checked={selected.has(t.id)} aria-label={`Select the ${describeTx(t)}`}
+      onChange={(e) => onSelect(t, e.target.checked)} />) }] : []),
   { key: "date", label: "Date", align: "l", sort: (t) => t.date, render: (t) => date(t.date) },
   { key: "type", label: "Type", align: "l", sort: (t) => t.type, filter: { kind: "enum" },
     render: (t) => <span className={IN_TYPES.has(t.type) ? "pos" : "neg"}>{TYPE_LABEL[t.type]}</span> },

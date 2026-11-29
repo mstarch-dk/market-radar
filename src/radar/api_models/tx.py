@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from pydantic import Field
+
 from .common import Num, Strict
 from .portfolios import FeeEstimate
 from .rules import CheckResult
@@ -91,6 +93,17 @@ class TxCheck(Strict):
     price: PriceCheck | None = None
     fee_estimate: FeeEstimate | None = None
     rules: CheckResult | None = None       # a new BUY/SELL against your trading rules (None without rules)
+
+
+class TxMoveIn(Strict):
+    """Move rows to another of your portfolios (e.g. one account per depot)."""
+    ids: list[int] = Field(min_length=1, max_length=5000)
+    portfolio_id: int
+
+
+class TxMoveResult(Strict):
+    moved: list[TxRow]
+    previous: dict[int, int]               # row id → the portfolio it was in (move back to undo)
 
 
 class TxResult(Strict):

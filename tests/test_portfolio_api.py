@@ -114,3 +114,19 @@ def test_cli_add_list_export(client):
     assert r.exit_code != 0 and "Not saved" in r.output
     assert "S3" in CliRunner().invoke(cli.app, ["portfolio", "list"]).output
     assert "S3," in CliRunner().invoke(cli.app, ["portfolio", "export"]).output
+
+
+def test_move_rows_to_another_account_and_back(client):
+    ask, fm = _pid(client, "ASK"), _pid(client, "frie midler")
+    a = client.post("/api/portfolio/transactions", json=_tx(portfolio_id=ask)).json()["tx"]["id"]
+    b = client.post("/api/portfolio/transactions", json=_tx(portfolio_id=ask, quantity=5)).json()["tx"]["id"]
+    r = client.post("/api/portfolio/transactions/move", json={"ids": [a, b], "portfolio_id": fm}).json()
+    assert {t["id"] for t in r["moved"]} == {a, b} and all(t["portfolio_id"] == fm for t in r["moved"])
+    assert r["previous"] == {str(a): ask, str(b): ask}
+    again = client.post("/api/portfolio/transactions/move", json={"ids": [a], "portfolio_id": fm}).json()
+    assert again["moved"] == [] and again["previous"] == {}                        # already there: nothing moved
+    client.post("/api/portfolio/transactions/move", json={"ids": [a, b], "portfolio_id": ask})     # undo
+    assert {t["portfolio_id"] for t in client.get("/api/portfolio/transactions").json() if t["id"] in (a, b)} == {ask}
+    assert client.post("/api/portfolio/transactions/move", json={"ids": [a], "portfolio_id": 9999}).status_code == 404
+    assert client.post("/api/portfolio/transactions/move", json={"ids": [999999], "portfolio_id": fm}).status_code == 404
+    assert client.post("/api/portfolio/transactions/move", json={"ids": [], "portfolio_id": fm}).status_code == 422

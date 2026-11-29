@@ -56,6 +56,86 @@ class CapitalIncome(Strict):
     tax: Num = None
 
 
+ActionKind = Literal["carried_in_missing", "no_rules", "value_unknown", "gain_unknown", "lager_unknown", "unclassified",
+                     "dividend_unbooked", "oversold", "capital_rate_missing", "negative_capital", "ask_fee_january",
+                     "ask_holding", "ask_settled_by_bank", "year_open"]
+
+
+class TaxAction(Strict):
+    """Something to do about the estimate: `blocks` (no tax without it), `imprecise` (a figure is only a bound, or
+    a part is missing) or `info`. What it names is in the optional keys; `estimate_dkk` is a dividend's estimated
+    amount (from the price step) or an unclassified holding's value."""
+    kind: ActionKind
+    severity: Literal["blocks", "imprecise", "info"]
+    message: str
+    person_id: int | None = None
+    portfolio_id: int | None = None
+    symbol: str | None = None
+    date: str | None = None
+    year: int | None = None
+    pool: OpeningPool | None = None
+    quantity: Num = None
+    estimate_dkk: Num = None
+    tx_ids: list[int] | None = None
+
+
+class TaxBound(Strict):
+    """How sure the tax figure is: exact, at most (nothing carried in assumed), at least (only the dividends
+    booked), or none (more than one kind of input is missing). `net` is the base the tax is on."""
+    kind: Literal["exact", "at_most", "at_least", "none"]
+    tax: Num = None
+    net: Num = None
+    assumption: str | None = None
+
+
+BridgeKey = Literal["realised_gains", "dividends", "pl_gains", "listed_loss_used", "pl_losses", "negative_in_used",
+                    "negative_carried"]
+
+
+class TaxBridgeStep(Strict):
+    """One step from the year's amounts to share income (model/tax.py share_bridge); the steps sum to `net`."""
+    key: BridgeKey
+    amount: float
+
+
+class TaxPositionRow(Strict):
+    """A security's year in one account: realised (average cost, one average per person), lager, dividends, and
+    for a share taxed on realisation what is held with its cost and the unrealised gain (taxed only when sold)."""
+    symbol: str
+    portfolio_id: int
+    portfolio: str | None = None
+    tax_class: TaxClass
+    treatment: Literal["realisation", "lager", "unknown"]
+    income: Literal["share", "capital", "unknown"]
+    sales: int
+    realised: Num = None
+    lager: Num = None
+    dividends: float
+    dividends_missing: int
+    quantity: float
+    basis: Num = None
+    value: Num = None
+    unrealised: Num = None
+    contribution: Num = None      # what it adds to the year's bases; none: unknown
+
+
+class TaxAccountResult(Strict):
+    """A frie midler account's result for the year as a broker shows it (value now − value at the start − buys +
+    sales + dividends, DKK) and the bridge to what the tax counts: result = realised + lager + (unrealised_end −
+    unrealised_start) + dividends + rest."""
+    v_start: Num = None
+    v_end: Num = None
+    buys: Num = None
+    sales: Num = None
+    dividends: float
+    result: Num = None
+    realised: Num = None
+    lager: Num = None
+    unrealised_start: Num = None
+    unrealised_end: Num = None
+    rest: Num = None
+
+
 class TaxPerson(Strict):
     id: int
     name: str
@@ -63,6 +143,11 @@ class TaxPerson(Strict):
     share_income: ShareIncomeView | None = None
     bases: TaxBases | None = None
     capital_income: CapitalIncome | None = None
+    bound: TaxBound | None = None
+    bridge: list[TaxBridgeStep] = []
+    bridge_basis: Literal["estimate", "carried_in_zero"] | None = None
+    bridge_income: ShareIncomeView | None = None      # what the bridge is from (on 0 carried in when that's unknown)
+    positions: list[TaxPositionRow] = []
     complete: bool
     notes: list[str]
 
@@ -123,6 +208,8 @@ class TaxAccount(Strict):
     kind: PortfolioKind
     person_id: int | None = None
     pool: TaxPool | None = None
+    bound: TaxBound | None = None
+    result: TaxAccountResult | None = None
     realised: list[TaxSale]
     lager: list[TaxLager]
     dividends: list[TaxDividend]
@@ -148,6 +235,7 @@ class TaxYearView(Strict):
     persons: list[TaxPerson]
     accounts: list[TaxAccount]
     unknown: list[TaxUnknown]
+    actions: list[TaxAction] = []
     notes: list[str]
 
 

@@ -4,6 +4,16 @@ Hvad der er nyt i hver version af Market Radar, med den nyeste først, og om der
 
 ## Unreleased
 
+**Skattefanen forklarer årets resultat og siger, hvad du skal gøre.** Fanen *Tax* på *Portfolio* er bygget om, så den læses ovenfra og ned. Se [Skat: radarens skatteestimat](brugervejledning/skat).
+
+- **Overblikket** viser skatten pr. pulje så sikkert, som den kan: *Estimate*, *At most* (det fremførte er ukendt, regnet som 0), *At least* (kun det bogførte udbytte) eller *Not known yet*. Før stod der bare –.
+- **What to do** samler det, der mangler, efter hvad det gør ved tallet, og du retter det i rækken: det fremførte fra årsopgørelsen, et udbytte kurserne viser (med et skøn over beløbet), en beholdning uden beskatning.
+- **Sådan opstår resultatet:** en trappe fra gevinster, tab, udbytte og lager til aktieindkomsten og skatten, og hvad der føres videre.
+- **Pr. papir:** realiseret (klik for salgene), lager, udbytte, beholdning med anskaffelsessum og urealiseret gevinst, og hvad papiret tæller med i år.
+- **Sammenlign med din mægler:** årets resultat pr. konto, som en mægler viser det, og broen til skattetallet. Et tab, der var sket før 1. januar, er med i årets skat, men ikke i årets resultat.
+- **Flyt rækker til en anden konto** på fanen *Transactions*, fx for at få en konto pr. depot. Se [Flyt rækker til en anden konto](brugervejledning/portefolje#flyt-rækker-til-en-anden-konto).
+- **Ved opdatering** skal du ikke gøre noget.
+
 **Sektor-ETF'er: hvilken ETF køber du for en sektor?** Rotationen måler sektorerne med amerikanske ETF'er, som du ikke kan købe. Den nye side *Sector ETFs* under *Markets* viser for hver sektor én go-to-UCITS-ETF og dens alternativer: TER, størrelse, akkumulerende eller udbyttebetalende, skattestatus efter positivlisten (må den ligge på en aktiesparekonto?) og afkastet i kroner og mod ACWI. Se [Sektor-ETF'er](brugervejledning/sektor-etfer).
 
 - **Listen laves med Claude:** den nye skill `/sector-etfs` læser tallene hos fondsudbyderne med link og dato, rangordner fondene efter en fast regel og vælger en go-to-fond for alle sektorer uden at spørge. Passer et valg dig ikke, så klik *Mark for replacement* på siden; næste `/sector-etfs` vælger kun en ny dér. `/sector-etfs reselect-all` vælger forfra i alle sektorer; siden siger til, når listen er ældre end {{settings:sector_etfs.stale_days}} dage.

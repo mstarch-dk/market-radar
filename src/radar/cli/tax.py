@@ -47,6 +47,12 @@ def year(year_: int = typer.Argument(None, metavar="YEAR", help="Income year (de
     typer.echo(f"Tax estimate for {v['year']} (data to {v['asof']}); rules "
                + (f"checked {r['verified']}" if r else "missing for this year"))
     typer.echo(f"  {v['disclaimer']}")
+    todo = [a for a in v["actions"] if a["severity"] != "info"]
+    if todo:
+        typer.echo("\nTo do (blocks the estimate / makes it imprecise):")
+        for a in todo:
+            est = f" (estimate {_dkk(a['estimate_dkk'])})" if a["kind"] == "dividend_unbooked" and a.get("estimate_dkk") else ""
+            typer.echo(f"  {'!' if a['severity'] == 'blocks' else '~'} {a['message']}{est}")
     for p in v["persons"]:
         si, ci = p["share_income"], p["capital_income"]
         typer.echo(f"\n{p['name']} (frie midler: {', '.join(p['accounts'])})")
@@ -60,6 +66,10 @@ def year(year_: int = typer.Argument(None, metavar="YEAR", help="Income year (de
             b = p["bases"]
             typer.echo(f"  realised {_dkk(b['realised_gains'])} gains / {_dkk(b['realised_losses'])} losses, "
                        f"dividends {_dkk(b['dividends'])}, positive-list lager {_dkk(b['pl_gains'] - b['pl_losses'])}")
+        bd = p.get("bound") or {}
+        if bd.get("kind") in ("at_most", "at_least"):
+            typer.echo(f"  Tax on share income {'at most' if bd['kind'] == 'at_most' else 'at least'} {_dkk(bd['tax'])} "
+                       f"(assuming {bd['assumption']})")
         if ci:
             typer.echo(f"  Capital income {_dkk(ci['base'])}: tax {_dkk(ci['tax'])}")
         for n in p["notes"]:
@@ -71,6 +81,15 @@ def year(year_: int = typer.Argument(None, metavar="YEAR", help="Income year (de
             typer.echo(f"  return {_dkk(pool['ret'])} = {_dkk(pool['v_end'])} − {_dkk(pool['v_start'])} − deposits "
                        f"{_dkk(pool['deposits'])} + withdrawals {_dkk(pool['withdrawals'])}; tax {_dkk(pool['tax'])}, "
                        f"negative tax carried out {_dkk(pool['carried_out'])}")
+        bd = a.get("bound") or {}
+        if bd.get("kind") == "at_most":
+            typer.echo(f"  tax at most {_dkk(bd['tax'])} (assuming {bd['assumption']})")
+        res = a.get("result")
+        if res:
+            u0, u1 = res["unrealised_start"], res["unrealised_end"]
+            typer.echo(f"  the year's result {_dkk(res['result'])} = realised {_dkk(res['realised'])} + lager "
+                       f"{_dkk(res['lager'])} + change in unrealised {_dkk(None if u0 is None or u1 is None else u1 - u0)}"
+                       f" + dividends {_dkk(res['dividends'])} + rest {_dkk(res['rest'])}")
         for s in a["realised"]:
             typer.echo(f"  sold {s['quantity']:g} {s['symbol']} {s['date']}: gain {_dkk(s['gain'])}")
         for x in a["lager"]:
