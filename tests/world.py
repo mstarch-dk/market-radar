@@ -68,10 +68,11 @@ QUALITY = {"S1": 8, "S2": 7, "S3": 6, "S4": 5, "S5": 4, "E1": 3, "E2": 2, "E3": 
 BANK = "S6"
 
 
-def statements() -> pd.DataFrame:
+def statements(asof: pd.Timestamp = END) -> pd.DataFrame:
     """Yahoo-style statements for the world's stocks: four fiscal years (December) and the last four quarters,
-    better businesses (QUALITY) with higher, steadier margins, more cash flow and less debt."""
-    last_q = (END - pd.Timedelta(days=60)).to_period("Q").end_time.normalize()
+    better businesses (QUALITY) with higher, steadier margins, more cash flow and less debt.
+    The last quarter is the latest that ended 60 days or more before `asof`, so none lies in the future."""
+    last_q = ((asof - pd.Timedelta(days=59)).to_period("Q") - 1).end_time.normalize()
     quarters = [(last_q.to_period("Q") - k).end_time.normalize() for k in (3, 2, 1, 0)]
     last_fy = pd.Timestamp(f"{(last_q - pd.Timedelta(days=1)).year - (0 if last_q.month == 12 else 1)}-12-31")
     years = [pd.Timestamp(f"{last_fy.year - k}-12-31") for k in (3, 2, 1, 0)]
