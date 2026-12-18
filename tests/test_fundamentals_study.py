@@ -17,12 +17,14 @@ from radar.market import Market
 from radar.model import artifacts as art
 
 LAG = 40
+AFTER = 30         # days from the last filing to the day the tests look at (_day)
 
 
 def edgar(rows: pd.DataFrame | None = None) -> pd.DataFrame:
     """The world's fiscal years as SEC EDGAR facts: a flow spans its year, a balance has no start, each is filed
-    LAG days after the year end and known the day after (backtest.fundamentals_lag_days)."""
-    y = world.statements() if rows is None else rows
+    LAG days after the year end and known the day after (backtest.fundamentals_lag_days). The last year ended long
+    enough ago for _day and the week after it to be in the world's prices, whatever today's date is."""
+    y = world.statements(world.IDX[-1] - pd.Timedelta(days=LAG + AFTER + 10 - 60)) if rows is None else rows
     y = y[(y["fp"] == "FY") & y["ticker"].isin(world.UNIVERSE["stock_groups"]["us"]["tickers"])].copy()
     flows = ~y["item"].isin(["total_assets", "cash", "current_liabilities", "debt_current", "debt_noncurrent",
                              "equity", "shares"])
@@ -45,7 +47,7 @@ def market(tmp_data, monkeypatch):
 def _day(facts: pd.DataFrame) -> pd.Timestamp:
     """A session after the last fiscal year's filing, while its figures are still fresh."""
     fy = facts["filed"].max()
-    return world.IDX[world.IDX.searchsorted(fy + pd.Timedelta(days=30))]
+    return world.IDX[world.IDX.searchsorted(fy + pd.Timedelta(days=AFTER))]
 
 
 def test_scores_on_a_day_use_only_what_was_filed_by_then(market):

@@ -129,7 +129,8 @@ RATES = {"USDDKK=X": 6.5, "EURDKK=X": 7.46, "GBPDKK=X": 8.6, "SEKDKK=X": 0.65, "
 
 
 def _store_fx(days_ago: int, rates=RATES):
-    d = pd.Timestamp(date.today() - timedelta(days=days_ago))
+    """Stored FX bars from days_ago, or the Friday before when that is a weekend (the store drops weekend bars)."""
+    d = pd.offsets.BDay().rollback(pd.Timestamp(date.today() - timedelta(days=days_ago)))
     df = pd.DataFrame([{"date": d, "ticker": t, "high": v, "low": v, "close": v, "raw_close": v, "volume": 0.0}
                        for t, v in rates.items()], columns=ingest.COLUMNS)
     paths.PRICES_FILE.parent.mkdir(parents=True, exist_ok=True)
