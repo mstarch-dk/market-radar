@@ -134,16 +134,20 @@ def _pool_rate(kind: str, rules) -> float:
 
 
 def _account_pool(c: _Ctx, p: dict, year: int, openings: list[dict]) -> tuple[dict | None, list[str], list[dict], dict]:
-    """The pool for `year`, chained from the account's first year (negative tax carried); an opening replaces the
-    chain from its year. Also what you can do about it, and the bound when only the carried amount is unknown (0
-    carried in gives at most the tax: negative tax carried in can only lower it)."""
-    b, first = c.books[p["id"]], c.first_year(p["id"])
+    """The pool for `year`, chained from the account's first year or the year of its first entered opening, whatever
+    is earlier (negative tax carried; an opening starts the chain in its own year, also when the account has no
+    trade then: the value is 0, V_indskud). Also what you can do about it, and the bound when only the carried
+    amount is unknown (0 carried in gives at most the tax: negative tax carried in can only lower it)."""
+    b = c.books[p["id"]]
+    pool = "ask_negative_tax" if p["kind"] == "ask" else "pension_negative_tax"
+    first_year = c.first_year(p["id"])
+    owned = sorted(o["year"] for o in openings if o["pool"] == pool and o.get("portfolio_id") == p["id"])
+    first = min(filter(None, [first_year, *owned]), default=None)
     notes: list[str] = []
     acts: list[dict] = []
     bound: dict[str, Any] = {"kind": "none", "tax": None, "net": None, "assumption": None}
-    if b is None or first is None or first > year:
+    if first is None or first > year:
         return None, ["no rows in or before this year"], acts, bound
-    pool = "ask_negative_tax" if p["kind"] == "ask" else "pension_negative_tax"
     carried: float | None = 0.0
     broke: int | None = None
     broke_why: str | None = None
@@ -152,10 +156,15 @@ def _account_pool(c: _Ctx, p: dict, year: int, openings: list[dict]) -> tuple[di
         anchor = _opening(openings, y, (pool,), portfolio_id=p["id"])
         if anchor is not None:
             carried = anchor[pool]                   # the årsopgørelse wins over the chain
+        if first_year is None or y < first_year:
+            notes.append(f"no trade in {y}: what is carried into {y} is counted as entered, the values as 0")
         start, end = pd.Timestamp(y - 1, 12, 31), _year_end(y, c.last)
-        v0, v1 = _at(b.value, start), _at(b.value, end)
-        win = (b.value.index > start) & (b.value.index <= end)
-        inflow, outflow = float(b.inflow[win].sum()), float(b.outflow[win].sum())
+        v0, v1 = (_at(b.value, start), _at(b.value, end)) if b is not None else (0.0, 0.0)
+        if b is not None:
+            win = (b.value.index > start) & (b.value.index <= end)
+            inflow, outflow = float(b.inflow[win].sum()), float(b.outflow[win].sum())
+        else:
+            inflow = outflow = 0.0
         r = _rules(y)
         if v0 is None or v1 is None or r is None or carried is None:
             why = "no rules for " + str(y) if r is None else f"the account's value at the end of {y - 1 if v0 is None else y} is unknown"
@@ -381,19 +390,25 @@ def _positions(c: _Ctx, fm: list[dict], year: int, sales: list[dict], lager: lis
 
 
 def _person_year(c: _Ctx, person: dict, fm: list[dict], year: int, openings: list[dict]) -> dict:
-    """The person's share and capital income for `year`, the carried losses chained from their first year; an
-    opening (either pool) replaces the chain from its year."""
+    """The person's share and capital income for `year`, the carried losses chained from their first year or the
+    year of their first entered opening, whatever is earlier; an opening (either pool) replaces the chain from its
+    year, and counts also for a year in which they have no trade."""
     realised = _realised(c, fm)
     firsts = [y for p in fm if (y := c.first_year(p["id"])) is not None]
+    mine = sorted(o["year"] for o in openings if o["pool"] in ("listed_loss", "negative_share_income")
+                  and o.get("tax_person_id") == person["id"])
+    first = min([*filter(None, firsts), *mine], default=year)
     listed: float | None = 0.0
     negative: float | None = 0.0
     broke: int | None = None
     notes: list[str] = [w["warning"] for w in realised.get(0, [])]
     res: dict[str, Any] = {"share_income": None, "capital_income": None, "bases": None, "complete": False}
-    for y in range(min(firsts) if firsts else year, year + 1):
+    for y in range(first, year + 1):
         anchor = _opening(openings, y, ("listed_loss", "negative_share_income"), tax_person_id=person["id"])
         if anchor is not None:                       # the årsopgørelse wins over the chain
             listed, negative = anchor["listed_loss"], anchor["negative_share_income"]
+        if not (firsts and y >= min(firsts)):
+            notes.append(f"no trade in {y}: what is carried into {y} is counted as entered")
         sales = realised.get(y, [])
         divs = _dividends(c, fm, y)
         unpaid = _missing_dividends(c, fm, y) if y == year else []

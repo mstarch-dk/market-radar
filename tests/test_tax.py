@@ -202,6 +202,48 @@ def test_an_opening_replaces_a_known_chain(market):
     assert tax.year_report(market, YEAR)["persons"][0]["share_income"]["listed_loss_in"] == 1234   # the årsopgørelse wins
 
 
+def test_an_opening_from_before_the_first_trade_counts(market):
+    """A carried amount entered for a year before the first trade is not skipped: it counts from its year, which
+    has no trade of its own, and what is left carries to the next year as after a year with a trade."""
+    fm = pid("frie midler")
+    buy(fm, "S2", day(YEAR, 5), 10, market)
+    buy(fm, "S2", day(YEAR, 30), 10, market, kind="SELL")
+    gain = tax.year_report(market, YEAR)["persons"][0]["share_income"]["realised_gains"]
+    assert tax.year_report(market, YEAR)["persons"][0]["share_income"]["listed_loss_in"] == 0.0
+    me = userstore.tax_persons()[0]["id"]
+    userstore.add_tax_opening({"year": PREV, "pool": "listed_loss", "tax_person_id": me, "amount": gain + 100})
+    r = tax.year_report(market, YEAR)["persons"][0]
+    si = r["share_income"]
+    assert si["listed_loss_in"] == pytest.approx(gain + 100) and si["net"] == 0.0
+    assert si["listed_loss_out"] == pytest.approx(100.0) and r["bound"]["kind"] == "exact"
+    assert si["tax"] == 0.0
+    empty = tax.year_report(market, PREV)["persons"][0]
+    assert empty["share_income"]["listed_loss_in"] == pytest.approx(gain + 100)
+    assert empty["share_income"]["listed_loss_out"] == pytest.approx(gain + 100)
+    assert empty["share_income"]["net"] == 0.0 and empty["bound"]["kind"] == "exact"
+    assert any(f"no trade in {PREV}" in n for n in empty["notes"])
+
+
+def test_an_opening_from_before_the_first_ask_trade_counts(market):
+    """The same on an aktiesparekonto: negative tax carried in from a year before the first trade lowers the tax,
+    and what is left carries to the next year."""
+    ask = pid("ASK")
+    userstore.add_tx({"date": day(YEAR, 10).date().isoformat(), "type": "DEPOSIT", "amount": 100_000,
+                      "portfolio_id": ask})
+    buy(ask, "S1", day(YEAR, 12), 80, market)
+    userstore.add_tax_opening({"year": PREV, "pool": "ask_negative_tax", "portfolio_id": ask, "amount": 1_234})
+    r = tax.year_report(market, YEAR)
+    pool = next(a for a in r["accounts"] if a["name"] == "ASK")["pool"]
+    assert pool["carried_in"] == pytest.approx(1_234.0)
+    assert pool["tax"] == pytest.approx(max(0.0, pool["gross_tax"] - 1_234.0))
+    before = tax.year_report(market, PREV)
+    empty = next(a for a in before["accounts"] if a["name"] == "ASK")
+    assert empty["pool"]["v_start"] == pytest.approx(0.0) and empty["pool"]["v_end"] == pytest.approx(0.0)
+    assert empty["pool"]["carried_in"] == pytest.approx(1_234.0)
+    assert empty["pool"]["carried_out"] == pytest.approx(1_234.0) and empty["pool"]["tax"] == pytest.approx(0.0)
+    assert any(f"no trade in {PREV}" in n for n in empty["notes"])
+
+
 def test_a_dividend_the_prices_show_but_nobody_booked(market):
     fm = pid("frie midler")
     ex = day(YEAR, 20)
