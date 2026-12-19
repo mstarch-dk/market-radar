@@ -27,6 +27,10 @@ Hvad der er nyt i hver version af Market Radar, med den nyeste først, og om der
 - **Flyt rækker til en anden konto** på fanen *Transactions*, fx for at få en konto pr. depot. Se [Flyt rækker til en anden konto](brugervejledning/portefolje#flyt-rækker-til-en-anden-konto).
 - **Ved opdatering** skal du ikke gøre noget.
 
+**Sammenligningen af et tag følger med, når du ændrer tagget.** Før viste den de gamle porteføljer, til du rettede en handel eller genstartede.
+
+- **Ved opdatering** skal du ikke gøre noget.
+
 **Import fra Danske Bank virker.** Netbanks eksport af depotets transaktioner blev sprunget helt over, fordi radaren ikke fandt antallet og ikke kunne se køb fra salg. Nu læses fortegnet på antallet som køb eller salg, udbytter importeres, kun gennemførte handler tages med, og kurtagen regnes ud af afregningsbeløbet for papirer i kroner. Formatet er afprøvet på en rigtig eksport. Se [Import fra bank eller regneark](brugervejledning/portefolje#1-vælg-en-fil).
 
 - **Ved opdatering** skal du ikke gøre noget. Har du prøvet at importere en Danske-fil før, så importér den igen.

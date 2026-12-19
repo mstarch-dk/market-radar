@@ -8,6 +8,7 @@ The rules: docs/data-conventions.md, *Your portfolios*; the migrations: docs/arc
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import re
@@ -866,13 +867,16 @@ def get_tx(tx_id: int) -> dict | None:
 
 
 def transactions_version() -> str:
-    """Changes whenever a row or a portfolio is added, edited, moved or deleted (for caching results)."""
+    """Changes whenever a row, a portfolio or its tags are added, edited, moved or deleted (for caching results)."""
     if not exists():
         return "0"
     with closing(connect()) as con:
         t = con.execute("SELECT COUNT(*), MAX(updated_at), TOTAL(id), TOTAL(portfolio_id * id) FROM transactions").fetchone()
         p = con.execute("SELECT COUNT(*), MAX(updated_at) FROM portfolios").fetchone()
-        return ":".join(str(x) for x in (*t, *p))
+        tags = [tuple(r) for r in con.execute(
+            "SELECT portfolio_id, tag FROM portfolio_tags ORDER BY portfolio_id, tag")]
+        tag_hash = hashlib.sha256(json.dumps(tags, separators=(",", ":")).encode()).hexdigest()
+        return ":".join(str(x) for x in (*t, *p, tag_hash))
 
 
 def _insert(con: sqlite3.Connection, row: dict, source: str, import_id: int | None,
