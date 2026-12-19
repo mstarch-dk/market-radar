@@ -119,6 +119,8 @@ Kender radaren ikke formatet, vælger du selv, hvilken kolonne der er dato, køb
 
 Decimaltegnet læses for hver kolonne ud fra hele filen: står der et sted `12,50`, bruger kolonnen komma som decimaltegn, og `1.234` i samme kolonne er da tusind to hundrede fireogtredive. En kolonne uden spor følger filens andre talkolonner. Kan filen ikke afgøre det (fx en kolonne, hvor kun `1.234` står), får rækken en advarsel i stedet for et gæt. Tal i et regneark (`.xlsx`) bruges, som de står i arket, uanset formatets decimaltegn. En tom kurtagecelle eller en tankestreg er ingen kurtage. Står der noget, der ikke kan læses som et tal (fx `n/a`), springes rækken over med årsagen *unreadable fee*, i stedet for at kurtagen bliver 0.
 
+Datoernes rækkefølge læses også for hele kolonnen. Viser en dato entydigt måned først, fx `03/14/2025`, bruges måned først i alle rækker, så `03/04/2025` bliver 4. marts 2025. Viser ingen dato rækkefølgen, bruges dag først som hidtil. Viser forskellige datoer modstridende rækkefølger, fx både `03/14/2025` og `14/03/2025`, får rækkerne en fejl, og importen blokeres, indtil filen er rettet. Radaren gætter ikke på datoerne i det tilfælde.
+
 Har filen en valutakolonne, sammenlignes den med den valuta, papiret handles i på Yahoo. Er de forskellige (fx DKK for en aktie, der handles i USD), får rækken en advarsel: kurs og kurtage gemmes i papirets egen valuta og skal omregnes, eller du skal vælge den notering, der handles i filens valuta. Kortlægger du kontokolonnen (*Account (→ portfolio)*), havner hver række i porteføljen med det navn; mangler en portefølje, oprettes den som rigtig ved importen. Vil du hellere samle alt i den valgte portefølje, så lad kontokolonnen være tom.
 
 ### 3. Bekræft symbolerne

@@ -4,6 +4,10 @@ Hvad der er nyt i hver version af Market Radar, med den nyeste først, og om der
 
 ## Unreleased
 
+**Alle datoer i en importfil læses i samme rækkefølge.** I en fil med måned først blev `03/14/2025` til 14. marts, men `03/04/2025` til 3. april. Nu gælder den rækkefølge, en dato i kolonnen viser, for hele kolonnen. Modsiger datoerne hinanden, får du en fejl i stedet for et gæt. Se [Import fra bank eller regneark](brugervejledning/portefolje#2-tjek-kolonnerne).
+
+- **Ved opdatering** skal du ikke gøre noget. Har du importeret en fil med måned først, så se datoerne efter på fanen *Transactions*.
+
 **En fil med de nyeste handler først kan importeres.** Før blev et salg afvist, når det stod over sit køb i filen. Nu afgør datoerne, om et salg er dækket. Se [Import fra bank eller regneark](brugervejledning/portefolje#4-gennemse-og-importér).
 
 - **Ved opdatering** skal du ikke gøre noget.

@@ -236,10 +236,45 @@ def parse_date(s: str, formats: list[str] | None = None, dayfirst: bool = True) 
         except ValueError:
             return None
     try:
-        d = pd.to_datetime(s, dayfirst=dayfirst and not re.match(r"^\d{4}-", s))
+        d = pd.to_datetime(s, dayfirst=dayfirst and not re.match(r"^\d{4}[-/.]", s))
     except (ValueError, TypeError):
         return None
     return None if pd.isna(d) else d.date().isoformat()
+
+
+_NUMERIC_DATE = re.compile(r"^\s*(\d{1,2})\s*([-/.,])\s*(\d{1,2})\s*\2\s*(\d{2}|\d{4})(?=$|[\sT])")
+
+
+def _date_order(s: str) -> bool | None:
+    """Whether a numeric date proves day-first (True) or month-first (False); None when it proves neither."""
+    m = _NUMERIC_DATE.match(s)
+    if not m:
+        return None
+    first, second, year = int(m.group(1)), int(m.group(3)), int(m.group(4))
+    if len(m.group(4)) == 2:
+        year += 2000 if year <= 68 else 1900
+    try:
+        if first > 12 and second <= 12:
+            datetime(year, second, first)
+            return True
+        if second > 12 and first <= 12:
+            datetime(year, first, second)
+            return False
+    except ValueError:
+        pass
+    return None
+
+
+def parse_date_column(values, formats: list[str] | None = None,
+                      dayfirst: bool = True) -> tuple[list[str | None], str | None]:
+    """Parse one column with one day/month order. Unambiguous values set that order for every row; opposite
+    evidence returns an error instead of dates, and no evidence keeps the caller's day-first default."""
+    values = list(values)
+    orders = {order for v in values if (order := _date_order(str(v))) is not None}
+    conflict = ("The dates in this column contradict each other on day/month order. Correct the file so one order "
+                "applies to the whole column; no dates were guessed.") if len(orders) > 1 else None
+    order = next(iter(orders)) if len(orders) == 1 else dayfirst
+    return [None if conflict else parse_date(str(v), formats, order) for v in values], conflict
 
 
 SAXO_EXCHANGES = {"xcse": ".CO", "xsto": ".ST", "xosl": ".OL", "xhel": ".HE", "xetr": ".DE", "xfra": ".F",
@@ -281,6 +316,8 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
     whole = infer_decimal([v for c in numeric for v in df[c]]) if decimal == "auto" and numeric else None
     marks = {f: (infer_decimal(df[mapping[f]]) or whole or "auto") if decimal == "auto" else decimal
              for f in ("quantity", "price", "fee", "cash_amount", "withholding_tax") if f in mapping}
+    dates, date_conflict = (parse_date_column(df[mapping["date"]], p.get("date_formats"), p.get("dayfirst", True))
+                            if "date" in mapping else ([None] * len(df), None))
 
     def num(r, i, f, notes):
         if f not in mapping:
@@ -298,7 +335,7 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
     cash_words = {w.upper(): kind for kind, words in DEFAULT_CASH.items() for w in p.get(kind.lower(), words)}
     get = lambda r, f: r[mapping[f]] if f in mapping else ""  # noqa: E731
     rows, watch = [], []
-    for i, r in df.iterrows():
+    for position, (i, r) in enumerate(df.iterrows()):
         sym, isin, name = get(r, "symbol"), get(r, "isin").upper(), get(r, "name")
         if preset == "saxo" and sym:
             sym = saxo_to_yahoo(sym) or sym
@@ -313,7 +350,8 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
                     if done and "status" in mapping and status.upper() not in done else None)
         if word in cash_words:
             amount = lambda f, r=r, i=i, unclear=unclear: num(r, i, f, unclear)
-            cash = _cash_row(r, i, get, cash_words[word], ident, sym, isin, name, amount, p) | {"ambiguous": unclear}
+            cash = _cash_row(r, i, get, cash_words[word], ident, sym, isin, name, amount, dates[position], date_conflict)
+            cash |= {"ambiguous": unclear}
             cash["skip"] = not_done or cash["skip"]
             rows.append(cash)
             continue
@@ -335,7 +373,7 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
         else:
             kind = None
         row = {"row": int(i) + 2, "ident": ident, "symbol_in": sym or None, "isin": isin if ISIN_RE.match(isin) else None,
-               "name": name or None, "date": parse_date(get(r, "date"), p.get("date_formats"), p.get("dayfirst", True)),
+               "name": name or None, "date": dates[position],
                "type": kind, "quantity": abs(qty) if qty is not None else None,
                "price": abs(v) if (v := num(r, i, "price", unclear)) is not None else None,
                "fee": _fee(num(r, i, "fee", unclear), get(r, "fee")),
@@ -348,7 +386,7 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
             row["skip"] = not_done
         elif kind is None:
             row["skip"] = f"not a buy or sell ({word or 'no type'})"
-        elif row["date"] is None:
+        elif row["date"] is None and not date_conflict:
             row["skip"] = f"unreadable date ({get(r, 'date')!r})"
         elif not row["quantity"] or not row["price"]:
             row["skip"] = "no quantity or price"
@@ -358,10 +396,14 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
             row["skip"] = (f"the quantity ({get(r, 'quantity')}) and the settled amount ({get(r, 'cash_amount')}) "
                            "disagree on buy or sell")
         rows.append(row)
+    for row in rows:                                            # a row that isn't imported keeps its own reason
+        row["issues"] = ([{"level": "error", "field": "date", "message": date_conflict}]
+                         if date_conflict and not row["skip"] else [])
     return rows, sorted(set(watch))
 
 
-def _cash_row(r, i, get, kind, ident, sym, isin, name, num, p) -> dict:
+def _cash_row(r, i, get, kind, ident, sym, isin, name, num, parsed_date: str | None,
+              date_conflict: str | None) -> dict:
     """A deposit, withdrawal, dividend or interest row: an amount in DKK (other currencies are skipped: convert
     them first). A dividend keeps its instrument so it can be matched to a symbol. `num(field)` reads a number.
 
@@ -375,14 +417,14 @@ def _cash_row(r, i, get, kind, ident, sym, isin, name, num, p) -> dict:
     wrong_sign = amount is not None and amount < 0 and other_way is not None
     row = {"row": int(i) + 2, "ident": ident if kind == "DIVIDEND" else "", "symbol_in": sym or None,
            "isin": isin if ISIN_RE.match(isin) else None, "name": name or None,
-           "date": parse_date(get(r, "date"), p.get("date_formats"), p.get("dayfirst", True)), "type": kind,
+           "date": parsed_date, "type": kind,
            "quantity": None, "price": None, "fee": 0.0, "currency": "DKK",
            "amount": abs(amount) if amount and not wrong_sign else None,
            "portfolio": get(r, "account").strip() or None, "ext_ref": get(r, "ext_ref") or None, "skip": None}
     wh = num("withholding_tax") if kind == "DIVIDEND" and not wrong_sign else None
     if wh is not None:                             # not mapped or empty: not known (None), never 0
         row["withholding_tax"] = abs(wh)
-    if row["date"] is None:
+    if row["date"] is None and not date_conflict:    # dates that contradict each other are an error in the preview
         row["skip"] = f"unreadable date ({get(r, 'date')!r})"
     elif wrong_sign and ccy == "DKK":
         row["skip"] = (f"a negative {kind.lower()} ({amount:.2f} DKK): the money went the other way. "
@@ -546,7 +588,8 @@ def preview(data: bytes, filename: str, get_market, market_has, preset: str | No
     target = portfolio if portfolio is not None else userstore.default_portfolio()
     if target is not None and not userstore.get_portfolio(target):
         raise ValueError(f"no portfolio {target}")
-    idents = {r["ident"]: (r["ident"], r["symbol_in"], r["isin"], r["name"]) for r in rows if not r["skip"] and r["ident"]}
+    idents = {r["ident"]: (r["ident"], r["symbol_in"], r["isin"], r["name"]) for r in rows
+              if not r["skip"] and not r["issues"] and r["ident"]}
     matches = suggest_symbols(list(idents.values()), market_has)
     for ident, sym in (symbols or {}).items():
         if ident in matches and sym:
@@ -567,13 +610,13 @@ def preview(data: bytes, filename: str, get_market, market_has, preset: str | No
     so_far: list[dict] = []
     for r in rows:
         r["symbol"] = matches.get(r["ident"], {}).get("chosen") if r["ident"] else None
-        r["issues"], r["duplicate"] = [], False
+        r["duplicate"] = False
     todo = _oldest_first(rows)
     order: list[int] = []
     while todo:
         order.append(todo.pop(0))
         r = rows[order[-1]]
-        if r["skip"]:
+        if r["skip"] or r["issues"]:                       # issues so far: dates that contradict each other
             continue
         if not r["symbol"] and r["ident"]:
             r["issues"] = [{"level": "error", "field": "symbol", "message": f"No Yahoo symbol for {r['ident']}: choose one."}]
