@@ -86,6 +86,13 @@ def _frame(rows: list[dict]) -> pd.DataFrame:
     return df
 
 
+def _placed(rows: list[dict], row: dict, edited_id: int | None) -> list[dict]:
+    """`rows` with `row`: an edited row keeps its place among the day's trades (the store's order), a new one is last."""
+    if edited_id is None:
+        return rows + [row]
+    return sorted(rows + [row | {"id": edited_id}], key=lambda t: t["id"])
+
+
 TYPE_WORDS = {"BUY": "buy", "SELL": "sale", "DEPOSIT": "deposit", "WITHDRAW": "withdrawal", "DIVIDEND": "dividend",
               "FEE": "fee", "INTEREST": "interest payment"}
 CASH_SLACK = 0.5                       # DKK: rounding, not a missing deposit
@@ -157,7 +164,7 @@ def validate(row: dict, market: Market, others: list[dict] | None = None, exclud
         issues.append(_issue(WARNING, "date", f"The same {TYPE_WORDS[kind]} is already stored in this portfolio."))
     if trade:
         same = [t for t in rest if t["symbol"] == sym]
-        _, warn = trades.positions(_frame(same + [candidate]))
+        _, warn = trades.positions(_frame(_placed(same, candidate, exclude_id)))
         if warn.get(sym):
             issues.append(_issue(ERROR, "quantity", "This would sell more than was held in this portfolio at that date "
                                  f"({warn[sym][0]}). Add the missing buy first, or check the quantity."))
@@ -237,7 +244,8 @@ def effect(row: dict, others: list[dict] | None = None, exclude_id: int | None =
     rest = [t for t in stored if t.get("id") != exclude_id and t["symbol"] == sym and t.get("portfolio_id") == pid
             and t["type"] in userstore.TRADE_TYPES]
     before, _ = trades.positions(_frame(rest))
-    after, _ = trades.positions(_frame(rest + [dict(row, symbol=sym, fee=row.get("fee") or 0, portfolio_id=pid)]))
+    after, _ = trades.positions(_frame(_placed(rest, dict(row, symbol=sym, fee=row.get("fee") or 0, portfolio_id=pid),
+                                             exclude_id)))
 
     def pick(df):
         if df.empty or df.iloc[0]["status"] != "holding":

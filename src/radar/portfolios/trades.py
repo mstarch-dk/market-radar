@@ -33,8 +33,7 @@ def replay(tx: pd.DataFrame) -> tuple[dict, list[str]]:
     qty = cost = 0.0
     opened = last_sell_date = last_sell_price = None
     warnings = []
-    # a day's buys come before its sales (BUY sorts before SELL): a sale dated the day of its buy has it to sell
-    for _, t in tx.sort_values(["date", "type"], kind="stable").iterrows():
+    for _, t in tx.sort_values("date", kind="stable").iterrows():
         q, px, kind = t["quantity"], t["price"], t["type"]
         if kind in CASH_TYPES:
             continue

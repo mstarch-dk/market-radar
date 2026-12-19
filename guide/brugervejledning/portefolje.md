@@ -74,7 +74,7 @@ Formularen tjekker rækken, mens du skriver. Under felterne ser du, hvad handlen
 | Ukendt ticker (ingen kursdata hos Yahoo) | Fejl |
 | Dato i fremtiden | Fejl |
 | Antal, kurs eller beløb ikke over 0; negativ kurtage | Fejl |
-| Salg af flere aktier, end porteføljen havde på datoen; et salg samme dag som købet sælger det købte | Fejl |
+| Salg af flere aktier, end porteføljen havde på datoen | Fejl |
 | Kontantrække i anden valuta end DKK, eller med kurtage | Fejl |
 | Kursen er omkring 100 gange dagens lukkekurs eller 1/100 af den | Advarsel |
 | Kursen er mere end 25 % fra dagens lukkekurs | Advarsel |
@@ -95,7 +95,7 @@ Positionerne opgøres efter gennemsnitsmetoden, som SKAT bruger for aktier:
 - Kurtage er en del af anskaffelsessummen.
 - Et køb lægger antal og anskaffelsessum til; gennemsnitskursen er summen divideret med antallet.
 - Et salg fjerner en forholdsmæssig andel af anskaffelsessummen, så gennemsnitskursen er uændret.
-- Handler på samme dato afspilles med købene først, så et salg samme dag som købet sælger det købte. Det gælder også, når du bagefter retter en række: kurs og kurtage kan aldrig gøre salget for stort; det kan et mindre antal eller en senere dato.
+- Handler på samme dato regnes i den rækkefølge, de er gemt i. En rettet handel beholder sin plads.
 
 Hver portefølje har sine egne positioner. Visningen *Total* lægger dem sammen, hvilket er rigtigt til sammenligningen med ACWI, men ikke til skat, hvor en aktiesparekonto opgøres for sig. Se [Dansk skat for investorer](laerebog/skat).
 

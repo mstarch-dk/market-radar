@@ -160,8 +160,7 @@ The radar's output must be truthful: a missing value is shown as missing, never 
   before portfolios, without an account, are in a real portfolio "Main" (the default) until moved.
 - Positions are derived with the average-cost method (gennemsnitsmetoden): fees are part of the acquisition cost, a
   sale removes cost in proportion. Per portfolio and pooled; the pool is right for the return vs ACWI but not for tax,
-  where an aktiesparekonto is separate. A day's buys replay before its sales (stored order otherwise), so a sale
-  dated the day of its buy has the shares it sells.
+  where an aktiesparekonto is separate.
 - **Cash rows** (DEPOSIT, WITHDRAW, DIVIDEND, FEE, INTEREST) carry an amount in DKK. A trade's DKK cash effect is
   quantity × price ± fee at its booked `fx_rate`, else Yahoo's rate that day. A virtual portfolio can only spend what
   was deposited; a real one with a cash ledger warns; a real one without cash rows isn't checked. DIVIDEND rows count
