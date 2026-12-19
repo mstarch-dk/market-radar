@@ -157,8 +157,8 @@ def test_cash_rows_import_with_an_amount_column(client):
 
 
 def test_a_negative_interest_is_never_imported_as_income(client):
-    """A broker writes paid interest with a minus (margin interest); the sign must not be dropped: that stored
-    it as income and doubled the cash error (the radar counted 25.50 in and 51 too much cash)."""
+    """A broker writes paid interest with a minus. Without the sign it was stored as income, and the cash was 51 too
+    high. The reason says to enter a fee: a withdrawal would leave the cost out of the return."""
     data = "\n".join(["Dato;Type;Symbol;Antal;Kurs;Beløb;Valuta",
                       f"{DAY};Indbetaling;;;;1.000,00;DKK",
                       f"{LATER};Rente;;;;-25,50;DKK",
@@ -169,7 +169,7 @@ def test_a_negative_interest_is_never_imported_as_income(client):
     assert kinds[2] == ("INTEREST", 12.5, None)                        # positive interest: as before
     paid = pv["rows"][1]
     assert paid["amount"] is None and paid["skip"]                     # never stored as income
-    assert "negative" in paid["skip"].lower()
+    assert "negative" in paid["skip"] and "as a fee of 25.50 DKK" in paid["skip"] and "withdrawal" not in paid["skip"]
     r = client.post("/api/portfolio/import/commit", content=data, params={"filename": "x.csv", "confirm": "true"})
     assert r.status_code == 200 and r.json()["added"] == 2
     rows = [t for t in userstore.transactions() if t["type"] in userstore.CASH_TYPES]
@@ -185,3 +185,14 @@ def test_a_negative_dividend_is_never_imported_as_income(client):
     kinds = [(r["type"], r["amount"], r["skip"]) for r in pv["rows"]]
     assert kinds[1] == ("DIVIDEND", None, kinds[1][2]) and kinds[2] == ("DIVIDEND", 10.0, None)
     assert kinds[1][2] and "negative" in kinds[1][2].lower()          # skipped with a reason, never stored as income
+
+
+def test_a_negative_deposit_is_skipped_but_a_withdrawal_may_have_a_minus(client):
+    data = (f"Dato;Type;Symbol;Antal;Kurs;Beløb;Valuta\n{DAY};Indbetaling;;;;-12.345,67;DKK\n"
+            f"{DAY};Udbetaling;;;;-100,00;DKK\n{DAY};Udbetaling;;;;100,00;DKK\n"
+            f"{DAY};Rente;;;;-25,50;USD\n").encode("cp1252")
+    pv = client.post("/api/portfolio/import/preview", content=data, params={"filename": "x.csv"}).json()
+    deposit, *withdrawals, dollars = pv["rows"]
+    assert deposit["amount"] is None and "as a withdrawal of 12345.67 DKK" in deposit["skip"]
+    assert [(r["type"], r["amount"], r["skip"]) for r in withdrawals] == [("WITHDRAW", 100.0, None)] * 2
+    assert dollars["amount"] is None and "only DKK" in dollars["skip"]      # never a fee in the wrong currency
