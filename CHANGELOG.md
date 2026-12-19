@@ -6,6 +6,9 @@ have a `## X.Y.Z` section; the release workflow uses this file's section as the 
 
 ## Unreleased
 
+- **A purchase sold the same day can be edited.** Editing it at all, to add a fee for example, was refused as "This
+  would sell more than was held in this portfolio at that date", because the check put the edited row after the sale.
+  It now keeps its place in the day. An edit that leaves too few shares for a sale is still refused.
 - **Tax rules for 2027, assumed to be 2026's.** A year in `config/tax_dk.yaml` can say `assumed_from: 2026`: its
   numbers count, and the Tax tab, `radar tax year` and the aktiesparekonto's deposit check say they are assumed.
 - **Tax tab: what the year's result is made of, and what to do about it.** The tab now reads top-down: tiles per

@@ -1,11 +1,13 @@
 """The portfolio editor's API on the synthetic world: add, check, edit, delete and restore trades, with
 validation that blocks errors and asks to confirm warnings."""
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 import world
 from fakes import LOCAL
-from radar import api
+from radar import api, userstore
+from radar.portfolios import trades
 from radar.reporting import dashboard
 from radar.sources import fxrates, ingest
 from world import IDX
@@ -91,6 +93,34 @@ def test_editing_a_buy_away_cannot_leave_a_later_sale_oversold(client):
     client.post("/api/portfolio/transactions", json=_tx(type="SELL", quantity=8, date=later, price=round(100 * 1.0008 ** 220, 2)))
     r = client.put(f"/api/portfolio/transactions/{buy['id']}", json=_tx(quantity=5))
     assert r.status_code == 422 and r.json()["detail"]["issues"][0]["field"] == "quantity"
+
+
+def test_a_purchase_sold_the_same_day_can_still_be_edited(client):
+    """An edited buy keeps its place among the day's trades, so a sale the same day still has it to sell; the edit
+    is saved. Lowering the quantity below the sale is still refused."""
+    same_day = IDX[205].date().isoformat()
+    buy = client.post("/api/portfolio/transactions", json=_tx(quantity=10, date=same_day)).json()["tx"]
+    client.post("/api/portfolio/transactions", json=_tx(type="SELL", quantity=10, date=same_day))
+    check = client.post("/api/portfolio/validate", params={"id": buy["id"]}, json=_tx(quantity=10, date=same_day, fee=3))
+    assert check.status_code == 200 and check.json()["effect"]["after"]["quantity"] == 0
+    r = client.put(f"/api/portfolio/transactions/{buy['id']}", json=_tx(quantity=10, date=same_day, fee=3))
+    assert r.status_code == 200 and r.json()["tx"]["fee"] == 3
+    assert client.put(f"/api/portfolio/transactions/{buy['id']}",
+                      json=_tx(quantity=10, date=same_day, fee=4)).json()["tx"]["fee"] == 4
+    assert client.put(f"/api/portfolio/transactions/{buy['id']}",
+                      json=_tx(quantity=4, date=same_day, fee=4)).status_code == 422
+
+
+def test_a_share_sold_and_bought_again_the_same_day_has_the_new_cost(client):
+    """The day's trades count in the stored order: the sale takes out the old shares, so the position is the new
+    ones, at their price and from that day."""
+    again = IDX[205].date().isoformat()
+    for row in (_tx(quantity=10, price=100.0), _tx(type="SELL", quantity=10, price=120.0, date=again),
+                _tx(quantity=10, price=130.0, date=again)):
+        assert client.post("/api/portfolio/transactions", json=row).status_code == 200
+    pos, _ = trades.positions(pd.DataFrame(userstore.transactions()))
+    s3 = pos.set_index("symbol").loc["S3"]
+    assert s3["avg_price"] == pytest.approx(130.0) and s3["first_trade"] == again
 
 
 def test_portfolios_and_csv_export(client):

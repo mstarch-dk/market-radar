@@ -95,6 +95,7 @@ Positionerne opgøres efter gennemsnitsmetoden, som SKAT bruger for aktier:
 - Kurtage er en del af anskaffelsessummen.
 - Et køb lægger antal og anskaffelsessum til; gennemsnitskursen er summen divideret med antallet.
 - Et salg fjerner en forholdsmæssig andel af anskaffelsessummen, så gennemsnitskursen er uændret.
+- Handler på samme dato regnes i den rækkefølge, de er gemt i. En rettet handel beholder sin plads.
 
 Hver portefølje har sine egne positioner. Visningen *Total* lægger dem sammen, hvilket er rigtigt til sammenligningen med ACWI, men ikke til skat, hvor en aktiesparekonto opgøres for sig. Se [Dansk skat for investorer](laerebog/skat).
 
