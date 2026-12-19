@@ -37,6 +37,9 @@ have a `## X.Y.Z` section; the release workflow uses this file's section as the 
   disagrees with the settled amount skips the row, and the fee is the settled amount less quantity × price for a
   DKK listing (`fee_in_settlement`; another currency: 0 with a warning, `importers.fee_from_settlement`). The
   unnamed settlement-currency column and `Depot` (the account number) are not mapped (`no_generic`).
+- **The calendar shows when a waiting period of your trading rules ends.** For *No buying back soon after a sale* and
+  *Sell cooling-off* there is an item on the first day the rule allows it again, with the rule it comes from. The date
+  agrees with `radar rules check`, which now also accepts a date in the future.
 - **Sector ETFs: the go-to UCITS ETF per sector.** A new page, *Sector ETFs* (`/sectoretfs`, under Markets),
   shows for each sector of the rotation (the 11 GICS sectors, then 10 EU supersectors with a UCITS ETF of their own,
   `config/sector_etfs.yaml`) one go-to UCITS ETF and its peers: TER (the issuer's, with Yahoo's beside it and a
