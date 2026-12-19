@@ -1419,8 +1419,9 @@ export interface paths {
         /**
          * Get Calendar
          * @description Earnings and ex-dividend dates of the held and watched stocks of the chosen portfolios (default: your real
-         *     ones), your open journal reviews and the proposals' time stops, each with the reasons it is highlighted and a
-         *     level, counted from the last close. Stocks with no known date are listed; funds are counted.
+         *     ones), your open journal reviews, the proposals' time stops and the ends of active trading-rule waiting periods,
+         *     each with the reasons it is highlighted and a level, counted from the last close. Stocks with no known date are
+         *     listed; funds are counted.
          */
         get: operations["get_calendar_api_calendar_get"];
         put?: never;
@@ -2025,7 +2026,7 @@ export interface components {
         /**
          * AgendaItem
          * @description One dated item. `days` is counted from the as-of date (negative: a window under way, or an overdue review);
-         *     `weight` is a holding's share of the invested value; `id` is stable (kind:symbol:date).
+         *     `weight` is a holding's share of the invested value; `id` is stable and includes the rule id for rule waits.
          */
         AgendaItem: {
             /** Id */
@@ -2034,7 +2035,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "earnings" | "ex_dividend" | "review" | "time_stop";
+            kind: "earnings" | "ex_dividend" | "review" | "time_stop" | "rule_wait";
             /** Date */
             date: string;
             /** Date End */
@@ -2060,6 +2061,7 @@ export interface components {
             /** Reasons */
             reasons: components["schemas"]["AgendaReason"][];
             earnings?: components["schemas"]["AgendaEarnings"] | null;
+            rule?: components["schemas"]["AgendaRule"] | null;
             /** Link */
             link: string;
         };
@@ -2089,11 +2091,26 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "held" | "big_position" | "near_level" | "momentum_weak" | "estimates_cut" | "estimates_raised" | "unconfirmed" | "moved" | "stale_date" | "ex_dividend" | "review_due" | "time_stop" | "exit_status";
+            key: "held" | "big_position" | "near_level" | "momentum_weak" | "estimates_cut" | "estimates_raised" | "unconfirmed" | "moved" | "stale_date" | "ex_dividend" | "review_due" | "time_stop" | "exit_status" | "rule_wait" | "wait_end";
             /** Text */
             text: string;
             /** Value */
             value?: number | null;
+        };
+        /**
+         * AgendaRule
+         * @description The active trading rule whose waiting period ends on this item's date.
+         */
+        AgendaRule: {
+            /** Id */
+            id: number;
+            /** Statement */
+            statement: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "no_rebuy_within" | "sell_cooling";
         };
         /** AgendaSelection */
         AgendaSelection: {

@@ -65,6 +65,10 @@ Hvad der er nyt i hver version af Market Radar, med den nyeste først, og om der
 
 **Danske indeksfonde i porteføljens røntgen.** Yahoo viser danske investeringsforeninger som aktier uden sektor, så røntgenbilledet kunne ikke placere dem og viste dem som *unknown*. Nu kender radaren 26 børsnoterede danske indeksfonde fra Danske Invest, Sparindex, Nordea Invest, BankInvest og Sydinvest og tæller hver som det indeks, den følger. En valutasikret andelsklasse (*DKK h*) tæller som kroner. Noterne siger, hvilket indeks hver fond er talt som. Se [Porteføljens røntgen](brugervejledning/xray#sådan-placeres-fondene). Du skal ikke gøre noget, når du opdaterer.
 
+**Kalenderen viser, hvornår en venteperiode i dine handelsregler er slut.** Det gælder genkøb kort efter et salg og pausen efter store salg. Punktet siger, hvilken regel det kommer fra. `radar rules check` kan nu også teste en dato i fremtiden. Se [Kalenderen](brugervejledning/kalender).
+
+- **Ved opdatering** skal du ikke gøre noget.
+
 **En split, som Yahoo ikke har registreret, ligner ikke længere et krak.** Den 5. november 2026 viste Yahoo ITA, MTUM og QUAL 68–77 % under dagen før, uden at de tidligere kurser var justeret, og de falske fald nåede rotationen. Nu opdager opdateringen et spring på omtrent et splitforhold, henter tickeren igen og gemmer ikke dagene fra springet, før Yahoo har justeret historikken (eller der er gået {{settings:prices.split_hold_sessions}} handelsdage). Loggen, *Operations* og opdateringspanelet siger det. De forkerte dage, der allerede er gemt, fjernes ved næste opdatering. Se [Data og opdatering](brugervejledning/data-og-opdatering#hentning).
 
 **FactSets rapport læses igen midt i regnskabssæsonen.** Fra 20. november 2026 skriver FactSet startestimatet for kvartalet på en ny måde, så opdateringen fejlede, og indtjeningsrevisionerne i regimet blev stående på ugen før. Nu læser radaren begge formuleringer. Du skal ikke gøre noget, når du opdaterer.

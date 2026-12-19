@@ -1,10 +1,11 @@
 """The calendar: what is coming for the names you hold and watch, and which of it to look at first.
 
-Earnings and ex-dividend dates of held and watched stocks, the review dates of your open journal entries and the
-time stops of your proposals' picks, in a window of days. Each item carries the reasons it is highlighted, by
-stated rules (`calendar.highlight`): how much of the money is at stake, how close the price is to the review level,
-whether the momentum is fading, whether the quarter's estimate is being cut, and how sure the date is. The level
-(high / normal / info) follows from those reasons; nothing here says what to do.
+Earnings and ex-dividend dates of held and watched stocks, the review dates of your open journal entries, the
+time stops of your proposals' picks and the ends of your trading rules' waiting periods, in a window of days. Each
+item carries the reasons it is highlighted, by stated rules (`calendar.highlight`): how much of the money is at
+stake, how close the price is to the review level, whether the momentum is fading, whether the quarter's estimate
+is being cut, and how sure the date is. The level (high / normal / info) follows from those reasons; nothing here
+says what to do.
 
 `build` and the rules are pure: the caller passes in the holdings rows (`mine.table`), the weights, the calendar
 history (`external.load_calendar`), the screener's dates, the journal and the exit check, and `today`, which is the
@@ -17,12 +18,13 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from . import mine, notebook, propose, userstore
+from . import mine, notebook, propose, rulecheck, userstore
 from .config import settings, typed
 from .config_schema import Calendar
 from .portfolios import exposure
 from .portfolios.prices import Prices
 from .sources import external, tracked, valuation
+from .userstore import rulestore
 
 if TYPE_CHECKING:
     from .market import Market
@@ -179,7 +181,8 @@ def _num(v) -> float | None:
 
 def build(me_rows: list[dict], weights: dict[str, float], calendar: pd.DataFrame,
           snapshot: dict[str, tuple[Any, Any]], journal: list[dict], exits: dict | None, portfolio_names: set[str],
-          today: date, cfg: Calendar, days: int | None = None, funds: set[str] | frozenset = frozenset()) -> dict:
+          today: date, cfg: Calendar, days: int | None = None, funds: set[str] | frozenset = frozenset(),
+          waiting: list[dict] | None = None) -> dict:
     """The calendar for one selection, as plain data: items (oldest first), the ids of the high ones within
     `soon_days`, the held and watched stocks with no known date, and the number of funds left out.
 
@@ -187,7 +190,8 @@ def build(me_rows: list[dict], weights: dict[str, float], calendar: pd.DataFrame
     invested value, `calendar` the history file, `snapshot` symbol -> (screener earnings date, snapshot date),
     `journal` the journal entries of `notebook.listing`, `exits` `propose.check_exits` (None: not checked),
     `portfolio_names` the selection's portfolio names (a proposal counts when it is for one of them), `funds`
-    symbols known to be funds (besides those the calendar says are)."""
+    symbols known to be funds (besides those the calendar says are), and `waiting` the rule boundaries from
+    `rulecheck.waiting_ends`."""
     days = cfg.days if days is None else days
     last_day = today + timedelta(days=days)
     hl, inc = cfg.highlight, cfg.include
@@ -230,11 +234,34 @@ def build(me_rows: list[dict], weights: dict[str, float], calendar: pd.DataFrame
     if inc.reviews:
         items += _review_items(journal, today, last_day)
         items += _time_stop_items(exits, portfolio_names, today, last_day)
+    items += _waiting_items(waiting or [], today, last_day)
     items.sort(key=lambda i: (i["date"], LEVELS.index(i["level"]), -(i["weight"] or 0), i["id"]))
     soon = [i["id"] for i in items if i["level"] == "high" and i["days"] <= cfg.soon_days]
     no_date.sort(key=lambda r: (r["status"] != "holding", r["symbol"]))
     return {"today": today.isoformat(), "days": days, "soon_days": cfg.soon_days, "items": items, "soon": soon,
             "no_date": no_date, "excluded_funds": excluded_funds}
+
+
+def _waiting_items(waiting: list[dict], today: date, last_day: date) -> list[dict]:
+    out = []
+    for w in waiting:
+        start = date.fromisoformat(w["date"])
+        if not today <= start <= last_day:
+            continue
+        rule = w["rule"]
+        if rule["kind"] == "no_rebuy_within":
+            text = f"the rebuy pause is over: buying is allowed from {_fmt(start)}"
+        else:
+            text = (f"recent sales fall from {w['before']:.1%} to {w['after']:.1%}: a small sale fits again from "
+                    f"{_fmt(start)}")
+        reasons = [_reason("rule_wait", f"rule #{rule['id']}: {rule['statement']}"),
+                   _reason("wait_end", text, w["after"])]
+        item = _item("rule_wait", start, None, w["symbol"],
+                     rule["statement"] if w["symbol"] is None else None, "own", "normal", None, reasons, today, "/rules")
+        item["id"] = f"rule_wait:{rule['id']}:{w['symbol'] or 'portfolio'}:{start.isoformat()}"
+        item["rule"] = rule
+        out.append(item)
+    return out
 
 
 def _review_items(journal: list[dict], today: date, last_day: date) -> list[dict]:
@@ -345,8 +372,9 @@ def collect(market: Market, dash: dict, ids: list[int], scope: str | None = None
             exits = propose.check_exits(market)
         except Exception as e:   # the exit check needs the panels; the rest of the calendar stands without it
             notes.append(f"Proposal time stops left out: the exit check failed ({type(e).__name__})")
+    waiting = rulecheck.waiting_ends(market, ids, today, today + timedelta(days=cfg.days if days is None else days))
     v = build(rows, weights, external.load_calendar(), screener_dates(vctx, [r["symbol"] for r in rows]), journal,
-              exits, {p["name"] for p in ports}, today, cfg, days=days, funds=_funds())
+              exits, {p["name"] for p in ports}, today, cfg, days=days, funds=_funds(), waiting=waiting)
     if not rows:
         notes.append("Nothing held or watched in this selection")
     if v["no_date"]:
@@ -362,19 +390,22 @@ _cache: dict[tuple, dict] = {}
 
 
 def _mtime(p) -> float:
+    """A file's mtime, or the latest of a folder and its Markdown entries."""
     try:
-        return p.stat().st_mtime
+        paths = [p, *p.glob("*.md")] if p.is_dir() else [p]
+        return max(x.stat().st_mtime for x in paths)
     except (FileNotFoundError, OSError):
         return 0.0
 
 
 def cached(market: Market, dash: dict, ids: list[int] | None = None, scope: str | None = None,
            days: int | None = None) -> dict:
-    """`collect`, kept until a trade or portfolio edit, a price update, a calendar read, a new build, a journal
+    """`collect`, kept until a trade, portfolio or rule edit, a price update, a calendar read, a new build, a journal
     entry or a proposal changes it."""
     ids = userstore.portfolio_ids() if ids is None else ids
-    key = (tuple(ids), scope, days, market.mtime, userstore.transactions_version(), _mtime(external.CALENDAR_FILE),
-           dash.get("generated"), _mtime(notebook.FOLDERS["journal"]), _mtime(propose.rules.PROPOSALS))
+    key = (tuple(ids), scope, days, market.mtime, userstore.transactions_version(), rulestore.rules_version(),
+           _mtime(external.CALENDAR_FILE), dash.get("generated"), _mtime(notebook.FOLDERS["journal"]),
+           _mtime(propose.rules.PROPOSALS))
     if key not in _cache:
         if len(_cache) > 32:
             _cache.clear()

@@ -192,6 +192,153 @@ def test_calendar_api_contract(built, monkeypatch):
     assert built.get("/api/calendar").status_code == 503
 
 
+def _calendar_waits(response) -> list[dict]:
+    assert response.status_code == 200, response.json()
+    view = api_models.AgendaView.model_validate(response.json())
+    return [i.model_dump() for i in view.items if i.kind == "rule_wait"]
+
+
+def _save_calendar_rule(statement: str, kind: str, params: dict, portfolio_id: int,
+                        style: str | None = None) -> int:
+    from radar import trading_rules as tr
+    from radar.userstore import rulestore
+
+    scope = {"portfolios": [portfolio_id], **({"style": style} if style else {})}
+    return rulestore.save_rule(tr.validate({"statement": statement, "kind": kind, "params": params, "scope": scope}))
+
+
+def _calendar_rule_verdict(client, portfolio_id: int, rule_id: int, side: str, day: date) -> dict:
+    response = client.post("/api/rules/check", json={"side": side, "ticker": "S1", "amount_dkk": 1,
+                                                     "portfolio": portfolio_id, "date": day.isoformat()})
+    assert response.status_code == 200, response.json()
+    return next(v for v in response.json()["verdicts"] if v["rule_id"] == rule_id)
+
+
+def test_calendar_shows_rebuy_wait_ends_and_tracks_rule_edits(built):
+    from datetime import timedelta
+
+    from radar import userstore
+    from radar.userstore import rulestore
+    from world import IDX
+
+    today = IDX[-1].date()
+    pid = userstore.default_portfolio()
+    for days_ago in (8, 2):
+        userstore.add_tx({"symbol": "S1", "date": (today - timedelta(days=days_ago)).isoformat(), "type": "SELL",
+                          "quantity": 1, "price": 100, "fx_rate": 6.5, "portfolio_id": pid})
+
+    assert _calendar_waits(built.get("/api/calendar", params={"days": 8})) == []
+    ten = _save_calendar_rule("Wait ten days", "no_rebuy_within", {"days": 10}, pid)
+    waits = _calendar_waits(built.get("/api/calendar", params={"days": 8}))
+    assert [(w["rule"]["id"], w["date"]) for w in waits] == [(ten, (today + timedelta(days=8)).isoformat())]
+    assert waits[0]["symbol"] == "S1" and waits[0]["rule"]["statement"] == "Wait ten days"
+    assert waits[0]["status"] == "own" and waits[0]["link"] == "/rules"
+
+    five = _save_calendar_rule("Wait five days", "no_rebuy_within", {"days": 5}, pid)
+    waits = _calendar_waits(built.get("/api/calendar", params={"days": 8}))
+    assert {(w["rule"]["id"], w["date"]) for w in waits} == {
+        (ten, (today + timedelta(days=8)).isoformat()), (five, (today + timedelta(days=3)).isoformat())}
+    assert len({w["id"] for w in waits}) == 2       # the later sale suppresses the earlier sale's nominal end
+    assert _calendar_waits(built.get("/api/calendar", params={"days": 2})) == []
+
+    other = userstore.save_portfolio({"name": "Empty virtual", "mode": "virtual", "kind": "other"})
+    assert _calendar_waits(built.get("/api/calendar", params={"portfolio": other, "days": 8})) == []
+    rulestore.save_rule({**rulestore.get_rule(five), "status": "archived"}, five)
+    waits = _calendar_waits(built.get("/api/calendar", params={"days": 8}))
+    assert [w["rule"]["id"] for w in waits] == [ten]
+
+    end = today + timedelta(days=8)
+    assert _calendar_rule_verdict(built, pid, ten, "buy", end - timedelta(days=1))["status"] == "breaks"
+    assert _calendar_rule_verdict(built, pid, ten, "buy", end)["status"] == "complies"
+
+
+def test_calendar_wait_counts_the_rules_sales_in_portfolios_that_are_not_shown(built):
+    from datetime import timedelta
+
+    from radar import userstore
+    from world import IDX
+
+    today = IDX[-1].date()
+    a = userstore.default_portfolio()
+    b = userstore.save_portfolio({"name": "B", "mode": "real", "kind": "frie_midler"})
+    c = userstore.save_portfolio({"name": "C", "mode": "real", "kind": "frie_midler"})
+
+    def trade(pid, kind, days_ago, quantity):
+        userstore.add_tx({"symbol": "S1", "date": (today - timedelta(days=days_ago)).isoformat(), "type": kind,
+                          "quantity": quantity, "price": 100, "fx_rate": 6.5, "portfolio_id": pid})
+
+    trade(b, "BUY", 60, 5)
+    trade(a, "SELL", 8, 1)
+    trade(b, "SELL", 2, 1)
+    rule = _save_calendar_rule("Wait ten days", "no_rebuy_within", {"days": 10}, a)
+    from radar.userstore import rulestore
+    rulestore.save_rule({**rulestore.get_rule(rule), "scope": {"portfolios": "real"}}, rule)
+    end = today + timedelta(days=8)                 # ten days after the sale in B, also when only A is shown
+    for shown in (a, b):
+        waits = _calendar_waits(built.get("/api/calendar", params={"portfolio": shown, "days": 15}))
+        assert [w["date"] for w in waits] == [end.isoformat()]
+    assert _calendar_rule_verdict(built, a, rule, "buy", end - timedelta(days=1))["status"] == "breaks"
+    assert _calendar_rule_verdict(built, a, rule, "buy", end)["status"] == "complies"
+    assert _calendar_waits(built.get("/api/calendar", params={"portfolio": c, "days": 15})) == []    # no sale there
+
+    # a small share of all the rule's portfolios, a large share of A alone: no cooling-off, so no item
+    trade(b, "BUY", 60, 2000)
+    cooling = rulestore.save_rule({**rulestore.get_rule(rule), "statement": "Cool", "kind": "sell_cooling",
+                                   "params": {"pct": 10, "days": 10}})
+    waits = _calendar_waits(built.get("/api/calendar", params={"portfolio": a, "days": 15}))
+    assert cooling not in [w["rule"]["id"] for w in waits]
+
+
+def test_calendar_wait_respects_style_scope_from_the_journal(built):
+    from datetime import timedelta
+
+    from radar import paths, userstore
+    from world import IDX
+
+    today = IDX[-1].date()
+    pid = userstore.default_portfolio()
+    userstore.add_tx({"symbol": "S1", "date": (today - timedelta(days=2)).isoformat(), "type": "SELL",
+                      "quantity": 1, "price": 100, "fx_rate": 6.5, "portfolio_id": pid})
+    rule = _save_calendar_rule("Momentum only", "no_rebuy_within", {"days": 5}, pid, style="momentum")
+    assert _calendar_waits(built.get("/api/calendar", params={"days": 3})) == []
+
+    journal = paths.HOME / "journal"
+    journal.now().mkdir(parents=True, exist_ok=True)
+    entry = journal.now() / f"{today}-S1-buy.md"
+    entry.write_text("---\nticker: S1\naction: buy\nstyle: momentum\nstatus: open\n---\n# S1\n", encoding="utf-8")
+    waits = _calendar_waits(built.get("/api/calendar", params={"days": 3}))
+    assert [w["rule"]["id"] for w in waits] == [rule]
+    end = today + timedelta(days=3)
+    assert _calendar_rule_verdict(built, pid, rule, "buy", end - timedelta(days=1))["status"] == "breaks"
+    assert _calendar_rule_verdict(built, pid, rule, "buy", end)["status"] == "complies"
+
+    entry.write_text(entry.read_text(encoding="utf-8").replace("style: momentum", "style: value"), encoding="utf-8")
+    assert _calendar_waits(built.get("/api/calendar", params={"days": 3})) == []
+
+
+def test_calendar_shows_when_recent_sales_no_longer_reach_cooling_limit(built):
+    from datetime import timedelta
+
+    from radar import userstore
+    from world import IDX
+
+    today = IDX[-1].date()
+    pid = userstore.default_portfolio()
+    for days_ago, quantity in ((5, 8), (1, 1)):
+        userstore.add_tx({"symbol": "S1", "date": (today - timedelta(days=days_ago)).isoformat(), "type": "SELL",
+                          "quantity": quantity, "price": 100, "fx_rate": 6.5, "portfolio_id": pid})
+    rule = _save_calendar_rule("Cooling off", "sell_cooling", {"pct": 80, "days": 7}, pid)
+
+    assert _calendar_waits(built.get("/api/calendar", params={"days": 1})) == []
+    waits = _calendar_waits(built.get("/api/calendar", params={"days": 2}))
+    assert len(waits) == 1
+    assert waits[0]["rule"] == {"id": rule, "statement": "Cooling off", "kind": "sell_cooling"}
+    end = today + timedelta(days=2)                 # the older sale leaves; the newer one is still in the window
+    assert waits[0]["date"] == end.isoformat()
+    assert _calendar_rule_verdict(built, pid, rule, "sell", end - timedelta(days=1))["status"] == "breaks"
+    assert _calendar_rule_verdict(built, pid, rule, "sell", end)["status"] == "complies"
+
+
 def test_tax_api_contract(built, monkeypatch):
     """GET /api/tax validates against TaxYearView (the CLI's --json is the same); the edits round-trip; a year
     without rules is a view with notes; the tax router came last; no prices is 503."""

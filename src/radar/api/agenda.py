@@ -18,8 +18,9 @@ def get_calendar(portfolio: list[int] | None = PortfolioQ, tag: list[str] | None
                  days: int | None = Query(None, ge=1, le=366, description="Window in days; default calendar.days")
                  ) -> dict:
     """Earnings and ex-dividend dates of the held and watched stocks of the chosen portfolios (default: your real
-    ones), your open journal reviews and the proposals' time stops, each with the reasons it is highlighted and a
-    level, counted from the last close. Stocks with no known date are listed; funds are counted."""
+    ones), your open journal reviews, the proposals' time stops and the ends of active trading-rule waiting periods,
+    each with the reasons it is highlighted and a level, counted from the last close. Stocks with no known date are
+    listed; funds are counted."""
     trades.ensure_migrated()
     sel = selection(portfolio, tag, scope)
     d = dashboard_or_503()

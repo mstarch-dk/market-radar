@@ -294,8 +294,9 @@ def calendar(names: list[str] = typer.Argument(None, help="Portfolio names (defa
              scope: str = typer.Option(None, "--scope", help="real | virtual | all, when no name or tag is given"),
              days: int = typer.Option(None, "--days", min=1, max=366, help="Window in days (default calendar.days)"),
              as_json: bool = typer.Option(False, "--json", help="The AgendaView as JSON (for the skills)")):
-    """The calendar: earnings and ex-dividend dates of what you hold and watch, your journal reviews and the
-    proposals' time stops, each with why it is highlighted. Dates are Yahoo's. Analysis, not advice."""
+    """The calendar: earnings and ex-dividend dates of what you hold and watch, your journal reviews, the
+    proposals' time stops and the ends of trading-rule waiting periods, each with why it is highlighted. Market
+    dates are Yahoo's. Analysis, not advice."""
     from datetime import date as _date
     from datetime import timedelta
 

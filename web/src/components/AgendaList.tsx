@@ -7,14 +7,16 @@ import { TickerLink } from "./TickerLink";
 import { Badge } from "./ui";
 
 const KIND_LABEL: Record<Item["kind"], string> = {
-  earnings: "Earnings", ex_dividend: "Ex-dividend", review: "Review", time_stop: "Time stop" };
+  earnings: "Earnings", ex_dividend: "Ex-dividend", review: "Review", time_stop: "Time stop", rule_wait: "Rule wait" };
 const STATUS_LABEL: Record<Item["status"], string> = { holding: "held", watch: "watched", own: "yours" };
 const SOURCE_LABEL = { yahoo_detail: "Yahoo calendar", yahoo_screener: "Yahoo screener" } as const;
 
 /** The item's subject: the ticker (a link to its profile); for your own dates also a link to where they live. */
 export function Subject({ i }: { i: Item }) {
   if (i.status !== "own" && i.symbol) return <TickerLink symbol={i.symbol} name={i.name} />;
-  const where = <Link to={i.link}>{i.kind === "review" ? (i.name ?? "journal entry") : "proposal"}</Link>;
+  const label = i.kind === "review" ? (i.name ?? "journal entry")
+    : i.kind === "rule_wait" ? (i.name ?? "trading rule") : "proposal";
+  const where = <Link to={i.link}>{label}</Link>;
   return i.symbol ? <><TickerLink symbol={i.symbol} /> · {where}</> : where;
 }
 

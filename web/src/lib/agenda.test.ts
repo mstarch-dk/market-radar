@@ -28,6 +28,9 @@ describe("calendar layout", () => {
     expect(filterItems(items, "holding", all).map((i) => i.status)).toEqual(["holding", "own", "holding"]);
     expect(filterItems(items, "watch", all).map((i) => i.symbol)).toEqual(["W"]);
     expect(filterItems(items, "all", new Set(["earnings"] as const))).toHaveLength(2);
+    const wait = item({ status: "own", kind: "rule_wait", symbol: null });
+    expect(filterItems([wait], "holding", new Set(["rule_wait"]))).toEqual([wait]);
+    expect(KINDS).toContainEqual(["rule_wait", "Rule waits"]);
   });
 
   it("draws a month as whole weeks, a range across every day it spans", () => {

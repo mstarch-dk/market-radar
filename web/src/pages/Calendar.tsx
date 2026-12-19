@@ -82,10 +82,10 @@ export function Calendar() {
           <>
             <PageHead title="Calendar" asof={d.asof} generated={d.generated}>
               The coming {d.days} days for the stocks you <b>hold and watch</b>: earnings and ex-dividend dates, your
-              journal&apos;s review dates and your proposals&apos; time stops. Each item says <b>why</b> it is highlighted, by
-              stated rules (how much of your money is at stake, how close the price is to your review level, fading
-              momentum, estimate cuts, how sure the date is). The dates are Yahoo&apos;s, not confirmed by the companies; a
-              window is shown as a window. Analysis, not advice.
+              journal&apos;s review dates, your proposals&apos; time stops and the end of trading-rule waiting periods. Each
+              item says <b>why</b> it is highlighted, by stated rules (how much of your money is at stake, how close the
+              price is to your review level, fading momentum, estimate cuts, how sure the date is). Market dates are
+              Yahoo&apos;s, not confirmed by the companies; a window is shown as a window. Analysis, not advice.
             </PageHead>
             <p><PortfolioPicker sel={sel} onChange={setSel} />
               {!isDefaultSel(sel) && <span className="small warn-text"> Showing the chosen portfolios, not only yours.</span>}</p>

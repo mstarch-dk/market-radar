@@ -1,12 +1,12 @@
 # Kalenderen
 
-Siden [Calendar](/calendar) under *Mine* viser, hvad der sker for dine navne de næste uger: regnskaber og udbyttedage for de aktier, du ejer og følger, og dine egne datoer, dvs. gennemgangsdatoer i journalen og tidsstop i dine porteføljeforslag. For hvert punkt står, *hvorfor* det er fremhævet, efter faste regler. Kalenderen siger hvad og hvorfor, aldrig hvad du skal gøre. Det er analyse, ikke rådgivning.
+Siden [Calendar](/calendar) under *Mine* viser, hvad der sker for dine navne de næste uger: regnskaber og udbyttedage for de aktier, du ejer og følger, og dine egne datoer, dvs. gennemgangsdatoer i journalen, tidsstop i dine porteføljeforslag og afslutningen på venteperioder i dine handelsregler. For hvert punkt står, *hvorfor* det er fremhævet, efter faste regler. Kalenderen siger hvad og hvorfor, aldrig hvad du skal gøre. Det er analyse, ikke rådgivning.
 
 Vinduet er {{settings:calendar.days}} dage (`calendar.days`), regnet fra seneste lukkekurs. Er det weekend, tæller dagene altså fra fredag, og et regnskab på tirsdag står som "in 4 d". Det står også i noterne nederst på siden. Fordi dagene regnes fra data og ikke fra uret, giver de samme data altid den samme kalender.
 
 ## Vælg portefølje
 
-Vælgeren *Portfolio* virker som på [Mine beholdninger og watchlist](brugervejledning/beholdninger#vælg-portefølje): som standard dine rigtige porteføljer lagt sammen, ellers én portefølje, et tag eller alle virtuelle. Valget står i adressen som `?pf=`. Watchlisten er altid med (slås fra med `calendar.include.watchlist`).
+Vælgeren *Portfolio* virker som på [Mine beholdninger og watchlist](brugervejledning/beholdninger#vælg-portefølje): som standard dine rigtige porteføljer lagt sammen, ellers én portefølje, et tag eller alle virtuelle. Valget står i adressen som `?pf=`. Watchlisten er altid med (slås fra med `calendar.include.watchlist`). En regelpause vises, når et salg i en af de valgte porteføljer er med i den. Datoen regner alle salg med, som reglen tæller, også i porteføljer, du ikke har valgt, så den passer med `radar rules check`.
 
 ## De næste dage
 
@@ -18,14 +18,14 @@ Er listen tom, står der *Nothing that needs attention in the next {{settings:ca
 
 Under kortene vælger du mellem to faner:
 
-- *Agenda*: alle punkter i vinduet, grupperet efter uge (ISO-uge, mandag til søndag) med én tabel pr. uge. Kolonnerne er *Date*, *Name*, *What* (regnskab, udbytte, gennemgang eller tidsstop, og om det er *held*, *watched* eller *yours*), *Level*, *Weight* (beholdningens andel af den investerede værdi), *EPS est.* (konsensus for kvartalet; hold musen over for laveste og højeste skøn) og *Why*.
+- *Agenda*: alle punkter i vinduet, grupperet efter uge (ISO-uge, mandag til søndag) med én tabel pr. uge. Kolonnerne er *Date*, *Name*, *What* (regnskab, udbytte, gennemgang, tidsstop eller regelpause, og om det er *held*, *watched* eller *yours*), *Level*, *Weight* (beholdningens andel af den investerede værdi), *EPS est.* (konsensus for kvartalet; hold musen over for laveste og højeste skøn) og *Why*.
 - *Month*: de samme punkter i et månedsgitter. Hvert punkt er en lille mærkat på sin dag, farvet efter niveau. Et vindue (se nedenfor) løber hen over alle sine dage og er tegnet lysere og stiplet, så det aldrig ligner én dato. Dage uden for vinduet er nedtonede, og i dag har en blå ramme.
 
-Over tabellen kan du filtrere: *Held & watched*, *Held* eller *Watched*, og hvilke slags punkter der vises (*Earnings*, *Ex-dividend*, *My reviews*, *Time stops*). Dine egne datoer hører med under *Held*. Filtrene og fanen står i adressen, så en visning kan gemmes som bogmærke.
+Over tabellen kan du filtrere: *Held & watched*, *Held* eller *Watched*, og hvilke slags punkter der vises (*Earnings*, *Ex-dividend*, *My reviews*, *Time stops*, *Rule waits*). Dine egne datoer hører med under *Held*. Filtrene og fanen står i adressen, så en visning kan gemmes som bogmærke.
 
 ## Hvor datoerne kommer fra
 
-Datoerne er Yahoos: den dato eller det vindue, Yahoo *forventer*. De er ikke bekræftet af selskaberne, heller ikke når der kun står én dato. Radaren læser Yahoos kalender for dine beholdninger og din watchlist som et trin i opdateringen (se [Data og dækning](brugervejledning/data-og-daekning)): hver {{settings:calendar.refresh.max_age_days}}. dag, og dagligt når et regnskab er højst {{settings:calendar.refresh.near_days}} dage væk. Hver læsning gemmes i historikken, så kalenderen kan se, når en dato flytter sig.
+Regnskabs- og udbyttedatoerne er Yahoos: den dato eller det vindue, Yahoo *forventer*. De er ikke bekræftet af selskaberne, heller ikke når der kun står én dato. Radaren læser Yahoos kalender for dine beholdninger og din watchlist som et trin i opdateringen (se [Data og dækning](brugervejledning/data-og-daekning)): hver {{settings:calendar.refresh.max_age_days}}. dag, og dagligt når et regnskab er højst {{settings:calendar.refresh.near_days}} dage væk. Hver læsning gemmes i historikken, så kalenderen kan se, når en dato flytter sig.
 
 Datoen vælges i denne rækkefølge:
 
@@ -53,11 +53,12 @@ Hvert punkt får sine grunde, og niveauet følger af dem. Der er ingen score og 
 | *date from the weekly screener / an older read* | regnskab | Datoen kommer ikke fra en frisk læsning af aktiens kalender |
 | *review your journal entry by …* | gennemgang | En åben journalpost har `review_by` i vinduet; en overskredet står som *review overdue since …* |
 | *time stop of the … proposal*, *exit check: …* | tidsstop | Et forslags tidsstop falder i vinduet, med exit-tjekkets status (*Intact*, *Weakening*, *Triggered*) |
+| *rule #…: …*, *the rebuy pause is over…* / *recent sales fall…* | regelpause | En aktiv genkøbs- eller salgsafkølingsregel skifter ved netop denne dato; reglens egen tekst står på punktet |
 
 Niveauerne:
 
 - ***high***: et regnskab i en beholdning inden for {{settings:calendar.soon_days}} dage med mindst én af disse grunde: stor position, tæt på gennemgangsniveauet, svagt momentum eller nedjusteret skøn. Også et tidsstop, hvor exit-tjekket siger *Triggered*.
-- ***normal***: andre regnskaber i dine beholdninger og dine egne gennemgangsdatoer.
+- ***normal***: andre regnskaber i dine beholdninger samt dine egne gennemgangsdatoer og regelpauser.
 - ***info***: watchlist-navne og udbyttedage.
 
 Inden for en dag står *high* først, derefter efter vægt. Teksterne er de samme på siden, i `radar calendar` og i månedsbriefen. Hvorfor netop størrelse og afstand til niveauet tæller, står i [Regnskaber og kursgab](laerebog/stop-og-storrelse#regnskaber-og-kursgab); om revisionerne i [Regnskaber i kalenderen](laerebog/estimatrevisioner#regnskaber-i-kalenderen).
@@ -78,8 +79,10 @@ Fonde aflægger ikke regnskab. De er talt med under *No date known* som *N fund(
 
 - **Gennemgang i journalen**: åbne journalposter med en `review_by`-dato i vinduet, og overskredne. Linket fører til posten i [Notesbogen](brugervejledning/notesbog).
 - **Tidsstop i porteføljeforslag**: et forslags valgte aktier, du stadig ejer, med det tidsstop, forslaget satte, og exit-tjekkets status. Se [/propose-portfolio](brugervejledning/claude-code#propose-portfolio).
+- **Genkøbspause** (`no_rebuy_within`): for hver aktiv regel og aktie vises den første dag, hvor det seneste salg ikke længere spærrer for køb. Dagen før siger regeltjekket *breaks*, på datoen *complies*. Et senere salg kan derfor flytte datoen, og et tidligere salgs nominelle slutdato vises ikke, mens det stadig er spærret.
+- **Salgsafkøling** (`sell_cooling`): punktet kommer, når salgene i reglens vindue alene går fra mindst grænsen til under den, fordi nok salg falder ud af vinduet. Det betyder, at et tilstrækkeligt lille nyt salg igen kan passe inden for grænsen, ikke at enhver salgsstørrelse er tilladt. En manglende DKK-værdi tælles aldrig som nul.
 
-Slås fra med `calendar.include.reviews`; udbyttedage med `calendar.include.ex_dividend`.
+Regelpunkterne linker til [Trading rules](/rules) og viser reglens egen tekst. Arkiverede regler giver ingen punkter. Har reglen et `style`-scope, skal stilen i den åbne journalpost passe, præcis som ved regeltjekket. Du kan efterprøve datoen med `uv run radar rules check … --date D` dagen før og på dagen; et fremtidigt tjek bruger de seneste tilgængelige kurser. Journalgennemgange og tidsstop slås fra med `calendar.include.reviews`, udbyttedage med `calendar.include.ex_dividend`. Regelpunkterne følger de aktive regler og har ingen separat til/fra-indstilling.
 
 ## Samme kalender andre steder
 
