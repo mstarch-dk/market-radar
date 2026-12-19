@@ -55,6 +55,9 @@ have a `## X.Y.Z` section; the release workflow uses this file's section as the 
 - **The calendar shows when a waiting period of your trading rules ends.** For *No buying back soon after a sale* and
   *Sell cooling-off* there is an item on the first day the rule allows it again, with the rule it comes from. The date
   agrees with `radar rules check`, which now also accepts a date in the future.
+- **The calendar can be exported to Outlook and Google Calendar.** `radar calendar --ics` writes its items as all-day
+  events to `exports/calendar.ics`. An item whose date moves keeps its identifier, so importing a later export updates
+  it. The file says what you hold, and a calendar may copy it to a cloud service.
 - **Sector ETFs: the go-to UCITS ETF per sector.** A new page, *Sector ETFs* (`/sectoretfs`, under Markets),
   shows for each sector of the rotation (the 11 GICS sectors, then 10 EU supersectors with a UCITS ETF of their own,
   `config/sector_etfs.yaml`) one go-to UCITS ETF and its peers: TER (the issuer's, with Yahoo's beside it and a

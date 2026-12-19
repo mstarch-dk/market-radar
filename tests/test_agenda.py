@@ -1,6 +1,6 @@
 """agenda.py: the next earnings date and how sure it is, the calendar's items, the highlight rules and levels, on
 hand-made inputs (the history file's rows, holdings rows, journal entries, an exit check)."""
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pandas as pd
 import pytest
@@ -187,3 +187,112 @@ def test_levels():
 def test_next_earnings_map_is_the_calendar():
     v = build([me("A")], cal(("A", "2026-10-24", "2026-10-28")))
     assert agenda.next_earnings_map(v)["A"] is v["items"][0]
+
+
+# ---------------- RFC 5545 export ----------------
+
+def unfold_ics(raw: bytes) -> tuple[list[str], list[str]]:
+    """Physical and unfolded lines, while checking the wire format independently of the writer."""
+    assert raw.endswith(b"\r\n")
+    assert b"\n" not in raw.replace(b"\r\n", b"")
+    assert b"\r" not in raw.replace(b"\r\n", b"")
+    physical = raw.decode("utf-8").split("\r\n")[:-1]
+    assert all(len(line.encode("utf-8")) <= 75 for line in physical)
+    lines = []
+    for line in physical:
+        if line.startswith(" "):
+            assert lines
+            lines[-1] += line[1:]
+        else:
+            lines.append(line)
+    return physical, lines
+
+
+def ics_view(*items: dict) -> dict:
+    return {"selection": {"names": ["Main"]}, "items": list(items)}
+
+
+def test_ics_all_day_ranges_titles_reasons_and_stable_uids():
+    items = [
+        {"id": "earnings:RNG:2026-10-22", "kind": "earnings", "date": "2026-10-22", "date_end": "2026-10-28",
+         "symbol": "RNG", "name": "Range Inc",
+         "reasons": [{"text": "you hold it"}, {"text": "no set date: Yahoo expects 22 Oct–28 Oct"}]},
+        {"id": "rule_wait:7:portfolio:2026-10-30", "kind": "rule_wait", "date": "2026-10-30", "date_end": None,
+         "symbol": None, "name": "Wait, five days", "reasons": [{"text": "rule #7: Wait, five days"}]},
+    ]
+    view = ics_view(*items)
+    first = agenda.ics(view, datetime(2026, 10, 25, 12, tzinfo=UTC))
+    second = agenda.ics(view, datetime(2026, 10, 26, 12, tzinfo=UTC))
+    _, lines = unfold_ics(first)
+    _, later = unfold_ics(second)
+
+    assert lines[:2] == ["BEGIN:VCALENDAR", "VERSION:2.0"]
+    assert lines[-1] == "END:VCALENDAR"
+    assert "DTSTAMP:20261025T120000Z" in lines and "DTSTAMP:20261026T120000Z" in later
+    assert "DTSTART;VALUE=DATE:20261022" in lines
+    assert "DTEND;VALUE=DATE:20261029" in lines       # RFC 5545's exclusive end includes 28 October
+    assert "DTSTART;VALUE=DATE:20261030" in lines
+    assert "DTEND;VALUE=DATE:20261031" in lines
+    assert "SUMMARY:Earnings: RNG — Range Inc" in lines
+    assert "SUMMARY:Rule wait: Main — Wait\\, five days" in lines
+    assert r"DESCRIPTION:you hold it\nno set date: Yahoo expects 22 Oct–28 Oct" in lines
+    assert r"DESCRIPTION:rule #7: Wait\, five days" in lines
+    uids = [line for line in lines if line.startswith("UID:")]
+    assert len(uids) == 2
+    assert uids == [line for line in later if line.startswith("UID:")]
+
+
+def test_ics_escapes_text_and_folds_utf8_by_octets():
+    name = "Æ" * 40 + ",;\\"
+    reason = "first line\nsecond, line; \\ path " + "ø" * 80
+    view = ics_view({"id": "earnings:LØNG:2026-10-28", "kind": "earnings", "date": "2026-10-28",
+                     "date_end": None, "symbol": "LØNG", "name": name, "reasons": [{"text": reason}]})
+    physical, lines = unfold_ics(agenda.ics(view, datetime(2026, 10, 25, tzinfo=UTC)))
+
+    assert any(line.startswith(" ") for line in physical)
+    assert f"SUMMARY:Earnings: LØNG — {'Æ' * 40}\\,\\;\\\\" in lines
+    assert "DESCRIPTION:first line\\nsecond\\, line\\; \\\\ path " + "ø" * 80 in lines
+
+
+def ics_uids(view: dict, history: pd.DataFrame | None = None) -> list[str]:
+    _, lines = unfold_ics(agenda.ics(view, datetime(2026, 10, 25, tzinfo=UTC), history))
+    return [line for line in lines if line.startswith("UID:")]
+
+
+@pytest.mark.parametrize("later", [("2026-11-05",), ("2026-11-04", "2026-11-04"), ("2026-10-30", "2026-11-03")])
+def test_ics_an_earnings_date_that_moves_keeps_its_uid(later):
+    """Else a second import leaves the old date in the calendar beside the new one."""
+    first = cal(("A", "2026-10-20", "2026-11-02", "2026-11-06"))
+    both = cal(("A", "2026-10-20", "2026-11-02", "2026-11-06"), ("A", "2026-10-24", *later))
+    before, after = build([me("A")], first), build([me("A")], both)
+    assert item(before, "earnings", "A")["id"] != item(after, "earnings", "A")["id"]
+    assert ics_uids(before, first) == ics_uids(after, both)
+
+
+def test_ics_the_next_report_and_another_share_get_their_own_uid():
+    old = cal(("A", "2026-07-20", "2026-08-03"))
+    both = cal(("A", "2026-07-20", "2026-08-03"), ("A", "2026-10-24", "2026-11-02"), ("B", "2026-10-24", "2026-11-02"))
+    august = agenda.build([me("A")], {}, old, {}, [], None, set(), date(2026, 7, 25), typed().calendar)
+    uids = ics_uids(august, old) + ics_uids(build([me("A"), me("B")], both), both)
+    assert len(uids) == len(set(uids)) == 3
+
+
+def test_ics_a_moved_dividend_keeps_its_uid_and_next_months_gets_its_own():
+    reads = [("A", "2026-10-01", None, None, {"ex_dividend": pd.Timestamp("2026-10-28")}),
+             ("A", "2026-10-24", None, None, {"ex_dividend": pd.Timestamp("2026-10-30")}),
+             ("A", "2026-10-25", None, None, {"ex_dividend": pd.Timestamp("2026-11-27")})]
+    a, b, c = (ics_uids(build([me("A")], cal(*reads[:n]), days=40), cal(*reads[:n])) for n in (1, 2, 3))
+    assert len(a) == 1 and a == b and c != a
+
+
+def test_ics_two_entries_for_the_same_share_and_day_are_two_events():
+    def entry(name, day="2026-11-01"):
+        return {"name": name, "title": name, "meta": {"status": "open", "review_by": day, "ticker": "A"}}
+
+    uids = ics_uids(build([], cal(), journal=[entry("bought"), entry("added")]))
+    assert len(set(uids)) == 2
+    assert ics_uids(build([], cal(), journal=[entry("bought", "2026-11-08")]))[0] in uids      # a review put off
+    stops = {"asof": "2026-10-25", "proposals": [
+        {"date": d, "portfolio": "Main", "names": [{"ticker": "A", "days_to_time_stop": 5, "status": "Intact"}]}
+        for d in ("2026-05-01", "2026-05-02")]}
+    assert len(set(ics_uids(build([], cal(), exits=stops)))) == 2

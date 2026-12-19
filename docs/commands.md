@@ -165,11 +165,14 @@ Always run Python through uv; the frontend uses pnpm.
 - `uv run radar tax depot ACCOUNT dk|foreign|unset`: whether a frie midler account is a Danish depot; with each
   dividend's `withholding_tax` and each holding's ISIN country it places the year in SKAT's fields (501, 502, 509, 540,
   504, 345, 375, 849 …; `model/taxfields.py`), which `tax year` prints per person and the Tax tab shows.
-- `uv run radar calendar [NAME…] [--tag T] [--scope real|virtual|all] [--days N] [--json]`: the calendar
+- `uv run radar calendar [NAME…] [--tag T] [--scope real|virtual|all] [--days N] [--json] [--ics]`: the calendar
   (`agenda.py`) of the chosen portfolios (default: your real ones): the high items of the next `calendar.soon_days`,
   then every item by week (earnings and ex-dividend dates of held and watched stocks, journal reviews, proposal time
   stops) with its reasons, the stocks with no known earnings date and the notes. Needs a built dashboard. `--json`
-  prints the `AgendaView` dict, the same as `GET /api/calendar`.
+  prints the `AgendaView` dict, the same as `GET /api/calendar`. `--ics` instead writes the selected items as all-day
+  RFC 5545 events to `exports/calendar.ics` and prints its path; earnings ranges cover their whole range, and stable
+  UIDs let a second import update the same events. The command warns that the private file holds your holdings and
+  that a calendar application may copy it to a cloud service. Without `--ics`, no calendar file is written.
 - `uv run radar import-yahoo imports/yahoo_portfolio.csv`: a Yahoo Finance export into the store (it replaces the
   previous Yahoo import; manual and broker trades are kept). Unknown transaction types are skipped with a warning.
 - Watchlist: add or remove from any ticker page in the web app (stored in `radar.db` in the data folder, survives

@@ -236,7 +236,10 @@ Et tal, der ikke kan beregnes (en kurs mangler, en fond kan ikke ses igennem), v
 uv run radar calendar                        # dine rigtige porteføljer og watchlist
 uv run radar calendar "ASK" --days 14        # én portefølje, to uger frem
 uv run radar calendar --json                 # det hele som JSON, det samme som siden
+uv run radar calendar --days 20 --ics        # heldagshændelser i exports/calendar.ics
 ```
+
+Med `--ics` vises filens sti i stedet for tabellen. Den kan importeres i Outlook og Google Calendar og indeholder dine beholdninger, watchlist og private kalenderoplysninger; kalenderprogrammet kan kopiere den til en cloudtjeneste. Uden `--ics` skrives ingen kalenderfil.
 
 Reglerne og hvor datoerne kommer fra, står i [Kalenderen](brugervejledning/kalender).
 

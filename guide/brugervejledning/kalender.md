@@ -89,9 +89,11 @@ Regelpunkterne linker til [Trading rules](/rules) og viser reglens egen tekst. A
 - **Forsiden**: *Soon* viser de samme *high*-punkter som *Next {{settings:calendar.soon_days}} days* for dine rigtige porteføljer. Er der ingen, vises båndet ikke.
 - **Holdings & watchlist**: flaget *earnings in N d* (eller *earnings today*) på en aktie, der aflægger regnskab inden for {{settings:calendar.soon_days}} dage; se [Flagene](brugervejledning/beholdninger#flagene).
 - **Månedsbriefen**: afsnittet *Kommende uger*; se [Månedsbriefen](brugervejledning/maanedsbrief).
-- **Kommandolinjen**: `uv run radar calendar [NAVN…] [--tag T] [--days N] [--json]` skriver de næste dage, en tabel pr. uge og *no date known*. Med `--json` får du det samme som siden.
+- **Kommandolinjen**: `uv run radar calendar [NAVN…] [--tag T] [--days N] [--json] [--ics]` skriver de næste dage, en tabel pr. uge og *no date known*. Med `--json` får du det samme som siden.
 
-Alle fire bruger den samme beregning som siden, så de er aldrig uenige.
+Med `--ics` skriver kommandoen i stedet de valgte punkter som heldagshændelser i `exports/calendar.ics` og viser filens sti. Navne, `--tag` og `--days` vælger de samme punkter som ellers. Filen kan importeres i Outlook og Google Calendar; et regnskabsvindue dækker hele vinduet, og samme punkt beholder sin UID, så en ny import opdaterer det. **Filen indeholder dine beholdninger, watchlist og private kalenderoplysninger. Kalenderprogrammet kan kopiere den til en cloudtjeneste.** Uden `--ics` skrives ingen kalenderfil.
+
+Alle disse bruger den samme beregning som siden, så de er aldrig uenige.
 
 ## Indstillinger
 
