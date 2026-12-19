@@ -42,6 +42,9 @@ have a `## X.Y.Z` section; the release workflow uses this file's section as the 
     /api/portfolio/transactions/move`, to split an account that holds several depots into one per depot; between
     frie midler of one person the tax doesn't change.
 
+- **An ambiguous number in an Excel file gives a warning.** Text such as `1.234` was read as 1.234 without a word. It now
+  gets the same warning as in a CSV file, unless another text cell shows the decimal mark. Text in a cell also stays as
+  it is written, so a trade id `0012` is no longer stored as `12`.
 - **Danske Bank imports work.** Netbank's depot export (xlsx) had every row skipped: its quantity column is
   `Nom./Stk.` and it has no buy/sell column. The `danske` preset now matches the real layout and is verified:
   `Ordretype` order types (`by_sign`) take the direction from the quantity's sign, `Udbytte` rows are dividends

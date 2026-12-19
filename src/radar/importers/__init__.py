@@ -89,7 +89,8 @@ def read_table(data: bytes, filename: str = "") -> pd.DataFrame:
     """The file as a table of text cells (numbers and dates are parsed later, with the right conventions). For a
     spreadsheet, `attrs["native"]` holds the (row, column) of cells that were numbers in the sheet."""
     if data[:2] == b"PK" or filename.lower().endswith((".xlsx", ".xlsm")):
-        raw = pd.read_excel(io.BytesIO(data))
+        # Object dtype keeps numeric-looking text from being inferred as a number.
+        raw = pd.read_excel(io.BytesIO(data), dtype=object)
         raw.columns = [str(c).strip() for c in raw.columns]
         native, cells = set(), {}
         for c in raw.columns:
@@ -310,11 +311,16 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
     p = presets().get(preset or "", {})
     decimal = p.get("decimal", "auto")
     native = df.attrs.get("native", set())
-    # a generic file: one decimal mark per numeric column, read from all its values; a column that shows nothing
-    # follows the file's other numeric columns (a file writes its numbers one way)
+
+    def text_values(c):
+        return [v for i, v in df[c].items() if (i, c) not in native]
+
+    # a generic file: one decimal mark per numeric column, read from its text cells; native spreadsheet numbers
+    # keep their values and say nothing about the text's convention. A column that shows nothing follows the file's
+    # other numeric columns (a file writes its numbers one way)
     numeric = [mapping[f] for f in ("quantity", "price", "fee", "cash_amount", "withholding_tax") if f in mapping]
-    whole = infer_decimal([v for c in numeric for v in df[c]]) if decimal == "auto" and numeric else None
-    marks = {f: (infer_decimal(df[mapping[f]]) or whole or "auto") if decimal == "auto" else decimal
+    whole = infer_decimal([v for c in numeric for v in text_values(c)]) if decimal == "auto" and numeric else None
+    marks = {f: (infer_decimal(text_values(mapping[f])) or whole or "auto") if decimal == "auto" else decimal
              for f in ("quantity", "price", "fee", "cash_amount", "withholding_tax") if f in mapping}
     dates, date_conflict = (parse_date_column(df[mapping["date"]], p.get("date_formats"), p.get("dayfirst", True))
                             if "date" in mapping else ([None] * len(df), None))
