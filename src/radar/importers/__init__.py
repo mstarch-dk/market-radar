@@ -549,15 +549,32 @@ def yahoo_search(q: str) -> list[dict] | None:
 
 # ---------------- preview and commit ----------------
 
+def _oldest_first(rows: list[dict]) -> list[int]:
+    """The indexes of `rows` by date, with rows of one day in the order they were traded: the file's order, or the
+    reverse in a file whose dates run from the newest to the oldest. Unreadable dates come last."""
+    dates = [r["date"] for r in rows if r["date"]]
+    newest_first = dates != sorted(dates) and dates == sorted(dates, reverse=True)
+    order = range(len(rows) - 1, -1, -1) if newest_first else range(len(rows))
+    return sorted(order, key=lambda i: (rows[i]["date"] is None, rows[i]["date"] or ""))
+
+
+def _covering_buy(rows: list[dict], sale: dict, todo: list[int]) -> int | None:
+    """The place in `todo` of the next buy on the day of `sale`, of the same share in the same portfolio."""
+    key = ("BUY", sale["date"], sale["symbol"], sale["portfolio"])
+    return next((n for n, i in enumerate(todo) if not rows[i]["skip"]
+                 and (rows[i]["type"], rows[i]["date"], rows[i]["symbol"], rows[i]["portfolio"]) == key), None)
+
+
 def preview(data: bytes, filename: str, get_market, market_has, preset: str | None = None,
             mapping: dict[str, str] | None = None, portfolio: int | None = None,
             symbols: dict[str, str] | None = None) -> dict:
     """What an import would do, without saving anything: the detected format and column mapping, every row
     with its Yahoo symbol (suggested or chosen in `symbols`), skipped rows with the reason, duplicates of stored
-    trades, and validation issues. Rows are checked in order, together with the stored trades, so a sale later
-    in the file is fine after its buy. `market_has(symbol)` makes sure prices exist (downloading them if needed);
-    `get_market()` returns the current price store. Rows go into `portfolio` (an id; default: the default
-    portfolio) unless the file names one."""
+    trades, and validation issues. Rows are checked in date order, together with the stored trades, while the
+    preview keeps the file's order. `order` has the indexes of `rows` as they were checked; they are stored in that
+    order, because the average price depends on it. `market_has(symbol)` makes sure prices exist (downloading them
+    if needed); `get_market()` returns the current price store. Rows go into `portfolio` (an id; default: the
+    default portfolio) unless the file names one."""
     from .. import userstore
     from ..portfolios import checks
 
@@ -592,9 +609,13 @@ def preview(data: bytes, filename: str, get_market, market_has, preset: str | No
     so_far: list[dict] = []
     for r in rows:
         r["symbol"] = matches.get(r["ident"], {}).get("chosen") if r["ident"] else None
-        r["issues"] = r.get("issues", [])
         r["duplicate"] = False
-        if r["issues"] or r["skip"]:
+    todo = _oldest_first(rows)
+    order: list[int] = []
+    while todo:
+        order.append(todo.pop(0))
+        r = rows[order[-1]]
+        if r["skip"] or r["issues"]:                       # issues so far: dates that contradict each other
             continue
         if not r["symbol"] and r["ident"]:
             r["issues"] = [{"level": "error", "field": "symbol", "message": f"No Yahoo symbol for {r['ident']}: choose one."}]
@@ -619,7 +640,13 @@ def preview(data: bytes, filename: str, get_market, market_has, preset: str | No
             continue
         if tx["symbol"]:
             market_has(tx["symbol"])
-        r["issues"] = checks.validate(tx, get_market(), others=stored + so_far) + fee_issues
+        issues = checks.validate(tx, get_market(), others=stored + so_far)
+        if r["type"] == "SELL" and any(i["level"] == "error" and i["field"] == "quantity" for i in issues):
+            buy = _covering_buy(rows, r, todo)             # a file can list a day's sale before its purchase
+            if buy is not None:
+                todo.insert(buy + 1, order.pop())
+                continue
+        r["issues"] = issues + fee_issues
         if r["type"] in ("BUY", "SELL") and r.get("currency") and tx["symbol"]:
             r["issues"] += currency_issues(r["currency"], quote, tx["symbol"], r["fee"])
         for field, value in r.get("ambiguous") or []:
@@ -638,7 +665,7 @@ def preview(data: bytes, filename: str, get_market, market_has, preset: str | No
     return {"preset": preset, "preset_label": p.get("label"), "verified": p.get("verified", True) if preset else None,
             "snapshot": bool(p.get("snapshot")), "columns": list(df.columns), "mapping": mapping, "rows": rows,
             "symbols": list(matches.values()), "watch": watch, "counts": counts, "portfolio_id": target,
-            "new_portfolios": sorted(new_ids)}
+            "new_portfolios": sorted(new_ids), "order": order}
 
 
 def commit(pv: dict, filename: str, confirm_warnings: bool) -> dict:
@@ -653,7 +680,7 @@ def commit(pv: dict, filename: str, confirm_warnings: bool) -> dict:
     rows = [{k: r[k] for k in ("symbol", "date", "type", "quantity", "price", "fee", "amount", "portfolio", "ext_ref")}
             | {"note": None, "currency": "DKK" if r["amount"] is not None else None,
                "withholding_tax": r.get("withholding_tax")}
-            for r in pv["rows"] if not r["skip"] and not r["duplicate"]]
+            for r in (pv["rows"][i] for i in pv["order"]) if not r["skip"] and not r["duplicate"]]
     source = pv["preset"] or "csv"
     res = userstore.add_import(rows, source, filename, replace_source=pv["snapshot"], portfolio_id=pv["portfolio_id"])
     if pv["snapshot"]:

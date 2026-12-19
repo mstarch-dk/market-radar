@@ -57,7 +57,9 @@ async def import_preview(request: Request, filename: str = "", preset: str | Non
     its issues. `mapping` and `symbols` (JSON) override the detected columns and the suggested symbols; rows go
     into `portfolio` (default: the default portfolio) unless the file names one."""
     trades.ensure_migrated()
-    return _preview(await request.body(), filename, preset, mapping, symbols, portfolio)
+    pv = _preview(await request.body(), filename, preset, mapping, symbols, portfolio)
+    pv.pop("order")                                        # only the commit needs it
+    return pv
 
 
 @router.post("/api/portfolio/import/commit", response_model=ImportCommitResult)
