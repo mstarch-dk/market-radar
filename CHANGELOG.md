@@ -6,6 +6,10 @@ have a `## X.Y.Z` section; the release workflow uses this file's section as the 
 
 ## Unreleased
 
+- **All dates of an import column are read in one order.** A file with `03/14/2025` and `03/04/2025` read the first as
+  14 March and the second as 3 April. Now one date that shows the order decides for the whole column, also against a
+  broker format that says day first; with none, day first is used as before. Dates that contradict each other are an
+  error, and nothing is imported.
 - **A broker file with the newest trades first can be imported.** The rows were checked in the file's order, so a sale
   above its purchase was refused as "This would sell more than was held". Now the dates decide. Trades of one day keep
   the order they were made in, also in a file that runs from the newest to the oldest, so the average price is right.

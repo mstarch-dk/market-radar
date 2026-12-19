@@ -100,6 +100,16 @@ def test_contradictory_date_orders_are_errors_in_the_preview(client):
     assert r.status_code == 422
 
 
+def test_rows_that_are_not_imported_keep_their_reason_when_the_dates_contradict_each_other(client):
+    rows = ["Date;Type;Symbol;Quantity;Price;Net amount", "14/03/2025;BUY;S4;1;100;", "03/14/2025;TRANSFER;S4;1;100;",
+            "03/04/2025;INTEREST;;;;-25.50", "03/04/2025;DEPOSIT;;;;500"]
+    buy, transfer, paid, deposit = _preview(client, "\n".join(rows).encode())["rows"]
+    assert "not a buy or sell" in transfer["skip"] and "negative interest" in paid["skip"]
+    assert transfer["issues"] == paid["issues"] == []
+    for row in (buy, deposit):
+        assert row["skip"] is None and [i["field"] for i in row["issues"]] == ["date"]
+
+
 def test_generic_file_preview_writes_nothing(client):
     pv = _preview(client, generic_csv())
     assert pv["preset"] is None and pv["mapping"]["quantity"] == "Antal" and pv["mapping"]["price"] == "Kurs"

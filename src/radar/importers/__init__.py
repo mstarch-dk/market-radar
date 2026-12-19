@@ -336,7 +336,6 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
     get = lambda r, f: r[mapping[f]] if f in mapping else ""  # noqa: E731
     rows, watch = [], []
     for position, (i, r) in enumerate(df.iterrows()):
-        date_issues = ([{"level": "error", "field": "date", "message": date_conflict}] if date_conflict else [])
         sym, isin, name = get(r, "symbol"), get(r, "isin").upper(), get(r, "name")
         if preset == "saxo" and sym:
             sym = saxo_to_yahoo(sym) or sym
@@ -351,9 +350,9 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
                     if done and "status" in mapping and status.upper() not in done else None)
         if word in cash_words:
             amount = lambda f, r=r, i=i, unclear=unclear: num(r, i, f, unclear)
-            cash = _cash_row(r, i, get, cash_words[word], ident, sym, isin, name, amount, dates[position])
-            cash |= {"ambiguous": unclear, "issues": date_issues}
-            cash["skip"] = None if date_conflict else not_done or cash["skip"]
+            cash = _cash_row(r, i, get, cash_words[word], ident, sym, isin, name, amount, dates[position], date_conflict)
+            cash |= {"ambiguous": unclear}
+            cash["skip"] = not_done or cash["skip"]
             rows.append(cash)
             continue
         if not ident:
@@ -374,7 +373,7 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
         else:
             kind = None
         row = {"row": int(i) + 2, "ident": ident, "symbol_in": sym or None, "isin": isin if ISIN_RE.match(isin) else None,
-               "name": name or None, "date": dates[position], "issues": date_issues,
+               "name": name or None, "date": dates[position],
                "type": kind, "quantity": abs(qty) if qty is not None else None,
                "price": abs(v) if (v := num(r, i, "price", unclear)) is not None else None,
                "fee": _fee(num(r, i, "fee", unclear), get(r, "fee")),
@@ -383,13 +382,11 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
         settled = num(r, i, "cash_amount", unclear) if kind and "cash_amount" in mapping else None
         if p.get("fee_in_settlement") and "fee" not in mapping:
             row["settled"] = abs(settled) if settled else None      # the fee is worked out in the preview
-        if date_conflict:
-            pass                                                # the preview shows the column-wide date error
-        elif not_done:
+        if not_done:
             row["skip"] = not_done
         elif kind is None:
             row["skip"] = f"not a buy or sell ({word or 'no type'})"
-        elif row["date"] is None:
+        elif row["date"] is None and not date_conflict:
             row["skip"] = f"unreadable date ({get(r, 'date')!r})"
         elif not row["quantity"] or not row["price"]:
             row["skip"] = "no quantity or price"
@@ -399,10 +396,14 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
             row["skip"] = (f"the quantity ({get(r, 'quantity')}) and the settled amount ({get(r, 'cash_amount')}) "
                            "disagree on buy or sell")
         rows.append(row)
+    for row in rows:                                            # a row that isn't imported keeps its own reason
+        row["issues"] = ([{"level": "error", "field": "date", "message": date_conflict}]
+                         if date_conflict and not row["skip"] else [])
     return rows, sorted(set(watch))
 
 
-def _cash_row(r, i, get, kind, ident, sym, isin, name, num, parsed_date: str | None) -> dict:
+def _cash_row(r, i, get, kind, ident, sym, isin, name, num, parsed_date: str | None,
+              date_conflict: str | None) -> dict:
     """A deposit, withdrawal, dividend or interest row: an amount in DKK (other currencies are skipped: convert
     them first). A dividend keeps its instrument so it can be matched to a symbol. `num(field)` reads a number.
 
@@ -423,7 +424,7 @@ def _cash_row(r, i, get, kind, ident, sym, isin, name, num, parsed_date: str | N
     wh = num("withholding_tax") if kind == "DIVIDEND" and not wrong_sign else None
     if wh is not None:                             # not mapped or empty: not known (None), never 0
         row["withholding_tax"] = abs(wh)
-    if row["date"] is None:
+    if row["date"] is None and not date_conflict:    # dates that contradict each other are an error in the preview
         row["skip"] = f"unreadable date ({get(r, 'date')!r})"
     elif wrong_sign and ccy == "DKK":
         row["skip"] = (f"a negative {kind.lower()} ({amount:.2f} DKK): the money went the other way. "
@@ -588,7 +589,7 @@ def preview(data: bytes, filename: str, get_market, market_has, preset: str | No
     if target is not None and not userstore.get_portfolio(target):
         raise ValueError(f"no portfolio {target}")
     idents = {r["ident"]: (r["ident"], r["symbol_in"], r["isin"], r["name"]) for r in rows
-              if not r["skip"] and not r.get("issues") and r["ident"]}
+              if not r["skip"] and not r["issues"] and r["ident"]}
     matches = suggest_symbols(list(idents.values()), market_has)
     for ident, sym in (symbols or {}).items():
         if ident in matches and sym:
