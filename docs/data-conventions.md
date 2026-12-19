@@ -219,7 +219,8 @@ The radar's output must be truthful: a missing value is shown as missing, never 
   listing's currency. Numbers: a preset's decimal mark, else one per column inferred from the whole file
   (`importers.infer_decimal`; a column with no evidence follows the file's other numeric columns); a value still
   ambiguous (`1.234`) is a warning in the preview, not a guess. Spreadsheet cells that are numbers are taken as they
-  are (`read_table` marks them in `attrs["native"]`).
+  are (`read_table` marks them in `attrs["native"]`); they contribute no decimal-mark evidence, which comes only from
+  text cells.
 - The old `imports/holdings.csv` + `transactions.csv` move into the store once, automatically; if the rebuilt
   positions differ, the move is undone and the CSVs stay in use (`radar doctor` says so).
 

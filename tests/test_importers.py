@@ -275,6 +275,13 @@ def _generic(prices: list[str]) -> bytes:
     return "\n".join(rows).encode()
 
 
+def _generic_excel(quantities: list, prices: list[float]) -> bytes:
+    buf = io.BytesIO()
+    pd.DataFrame({"Date": [D1.isoformat()] * len(quantities), "Type": ["BUY"] * len(quantities),
+                  "Symbol": ["S4"] * len(quantities), "Quantity": quantities, "Price": prices}).to_excel(buf, index=False)
+    return buf.getvalue()
+
+
 def test_the_preview_checks_an_unknown_symbol_inside_the_price_lock(client, monkeypatch):
     import threading
 
@@ -303,6 +310,24 @@ def test_an_ambiguous_number_is_a_warning_not_a_guess(client):
     pv = _preview(client, _generic(["1.234"]))
     issues = pv["rows"][0]["issues"]
     assert any(i["level"] == "warning" and i["field"] == "price" and "decimal mark" in i["message"] for i in issues)
+
+
+def test_an_ambiguous_excel_text_number_is_a_warning_not_a_guess(client):
+    pv = _preview(client, _generic_excel(["1.234"], [1234.5]), filename="x.xlsx")
+    row = pv["rows"][0]
+    assert row["quantity"] == 1.234
+    assert any(i["level"] == "warning" and i["field"] == "quantity" and "decimal mark" in i["message"]
+               for i in row["issues"])
+
+
+def test_excel_numbers_do_not_set_the_decimal_mark_for_text_cells():
+    quantities = ["1.234", "12,5", 123.5, 1.234]
+    prices = [1234.5, 2345.5, 3456.5, 4567.5]
+    df = importers.read_table(_generic_excel(quantities, prices), "x.xlsx")
+    rows, _ = importers.normalize(df, importers.map_columns(list(df.columns), importers.GENERIC))
+    assert [r["quantity"] for r in rows] == [1234.0, 12.5, 123.5, 1.234]
+    assert [r["price"] for r in rows] == prices
+    assert all(not r["ambiguous"] for r in rows)
 
 
 def test_excel_numbers_keep_their_value_with_a_decimal_comma_preset():
