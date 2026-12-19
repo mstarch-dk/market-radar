@@ -46,6 +46,10 @@ Hvad der er nyt i hver version af Market Radar, med den nyeste først, og om der
 - **Porteføljeforslag:** alternativet med sektor-ETF'er (A5) bruger nu go-to-fondene, når de er valgt.
 - **Ved opdatering** skal du ikke gøre noget. Siden er tom, til du har kørt `/sector-etfs` første gang.
 
+**`radar rules check` læser beløb som `radar propose`.** `20.000` er nu 20.000 kr. og ikke 20 kr., og `20k` virker også. Ved salg er `0.25` stadig en fjerdedel af positionen. Se [Handelsregler](brugervejledning/handelsregler).
+
+- **Ved opdatering** skal du ikke gøre noget.
+
 **Scout: hypoteser fra det, markedet taler om.** Den nye Claude-skill `/scout` søger på nettet efter de historier, investorer og medier er begyndt at fortælle, fx kernekraft eller sundhed i afrikanske lande. Den holder dem op mod radarens tal og giver dig 3–5 hypoteser. Hver har et stadie: *hvisken* (omtalen vokser, men kursen har ikke fulgt med), *bekræftes* eller *konsensus* (et advarselsflag). Se [Scout: hypoteser fra markedets snak](brugervejledning/scout).
 
 - **Du ser kandidaten, før du vælger:** først en oversigt med stadierne, så kandidaterne én ad gangen med stadie og begrundelse, kilder, radarens tal, katalysator, argumenter for og imod og hvad der ville modbevise den.

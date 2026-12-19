@@ -1,5 +1,6 @@
 """`radar rules …`: your trading rules, and whether an action breaks them (a mirror, never a gate)."""
 import json
+import re
 from pathlib import Path
 
 import typer
@@ -58,11 +59,14 @@ def _print_rows(rows: list[dict]) -> None:
             typer.echo(f"          → {v['comply']}")
 
 
+_FRACTION = re.compile(r"0?[.,]\d+|1([.,]0{1,2})?")      # 0.25, .25, 0,125, 1; but 1.000 is an amount
+
+
 @rules_app.command("check")
 def check(side: str = typer.Argument(..., help="buy or sell"),
           ticker: str = typer.Argument(..., help="Yahoo symbol, e.g. NOVO-B.CO"),
-          amount: str = typer.Argument(..., help="DKK (20000), shares (50sh) or, for a sale, a fraction (half, all, "
-                                                 "0.25)"),
+          amount: str = typer.Argument(..., help="DKK (20000, 20.000 or 20k), shares (50sh) or, for a sale, a fraction "
+                                                 "(half, all, 0.25)"),
           portfolio: str = typer.Option(None, "--portfolio", help="The portfolio (default: your default one)"),
           style: str = typer.Option(None, "--style", help="momentum, value, core or tactical"),
           horizon: str = typer.Option(None, "--horizon", help="1m, 3m, 6m, 12m or 3y"),
@@ -76,18 +80,22 @@ def check(side: str = typer.Argument(..., help="buy or sell"),
     from .. import rulecheck
     from ..errors import Invalid
     from ..market import Market
+    from ..money import parse_amount
 
     a = amount.strip().lower()
     action: dict = {"side": side, "ticker": ticker, "portfolio": portfolio, "style": style, "horizon": horizon,
                     "date": day, "price": price}
-    if a in ("all", "half"):
-        action["fraction"] = 1.0 if a == "all" else 0.5
-    elif a.endswith("sh"):
-        action["quantity"] = float(a[:-2])
-    elif side.lower() == "sell" and 0 < float(a) <= 1:
-        action["fraction"] = float(a)
-    else:
-        action["amount_dkk"] = float(a)
+    try:
+        if a in ("all", "half"):
+            action["fraction"] = 1.0 if a == "all" else 0.5
+        elif a.endswith("sh"):
+            action["quantity"] = float(a[:-2])
+        elif side.lower() == "sell" and _FRACTION.fullmatch(a) and float(a.replace(",", ".")) > 0:
+            action["fraction"] = float(a.replace(",", "."))     # first: as an amount, 0.125 is 125
+        else:
+            action["amount_dkk"] = parse_amount(a)
+    except ValueError as e:
+        raise typer.BadParameter(str(e)) from None
     try:
         r = rulecheck.check(Market.load(), action, log=log)
     except Invalid as e:
