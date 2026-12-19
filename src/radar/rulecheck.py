@@ -1,5 +1,6 @@
 """Your trading rules checked: a proposed action against every active rule (check), what you hold now against the
-rules that are about holdings (standing), and your own past trades against today's rules (replay).
+rules that are about holdings (standing), your own past trades against today's rules (replay), and the ends of
+waiting periods for the calendar (waiting_ends).
 
 The readings are signals/rules.py's pure functions; this module builds their input (`ctx`) from the store and the
 prices as of a day: the book of the rule's portfolios valued in DKK, your past trades, the average cost, the
@@ -9,7 +10,7 @@ A mirror, never a gate. Analysis, not advice."""
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
@@ -118,7 +119,8 @@ class Data:
                 continue
             rate = r.get("fx_rate") or self.rate(r["symbol"], r["date"][:10])
             value = r["quantity"] * r["price"] * rate if rate else None
-            out.append({"symbol": r["symbol"], "date": r["date"][:10], "type": r["type"], "value_dkk": value})
+            out.append({"symbol": r["symbol"], "date": r["date"][:10], "type": r["type"], "value_dkk": value,
+                        "portfolio_id": r["portfolio_id"]})
         return out
 
     # ---- what the readings need ----
@@ -332,10 +334,8 @@ def _sort(rows: list[dict]) -> list[dict]:
 
 
 def as_of(day) -> pd.Timestamp:
-    d = pd.Timestamp(day or date.today()).normalize()
-    if d.date() > date.today():
-        raise Invalid("The date is in the future.")
-    return d
+    """The action's day; a future proposal uses the latest available prices and no later trades."""
+    return pd.Timestamp(day or date.today()).normalize()
 
 
 def check(market: Market, action: dict, rules: list[dict] | None = None, log: bool = False) -> dict:
@@ -355,6 +355,74 @@ def check(market: Market, action: dict, rules: list[dict] | None = None, log: bo
         out["check_id"] = rulestore.log_check(dict(action, **{k: act[k] for k in ("symbol", "portfolio", "date")}),
                                               rows)
     return out
+
+
+def _waiting_verdict(rule: dict, ids: list[int], data: Data, day: date, sale: dict) -> dict:
+    """The rule at a sale's boundary, with no new sale for cooling-off (the limiting case: a small sale fits)."""
+    kind = rule["kind"]
+    pid = sale["portfolio_id"]
+    entry = data.entry(sale["symbol"])
+    act = {"side": "sell" if kind == "sell_cooling" else "buy", "symbol": sale["symbol"],
+           "portfolio": data.ports[pid]["name"], "portfolio_id": pid, "date": day.isoformat(),
+           "amount_dkk": 0.0 if kind == "sell_cooling" else 1.0,
+           "style": (entry or {}).get("style")}
+    scoped = dict(rule, scope={**(rule.get("scope") or {}), "portfolios": ids})
+    return evaluate(scoped, act, data)
+
+
+def waiting_ends(market: Market, ids: list[int], today: date, last_day: date) -> list[dict]:
+    """The ends of active rebuy pauses and sell cooling-off periods in the calendar's portfolio selection.
+
+    Candidate days come from real sales. An item is emitted only when the same evaluation used by `check` crosses
+    the boundary: a rebuy changes from breaks to complies, or recent sales alone change from at least the cooling
+    limit to below it. Thus a later sale suppresses an earlier sale's nominal end, and only enough cooling sales
+    leaving the window produces an item. Portfolios outside either the rule's scope or the calendar selection do
+    not contribute. Missing values never count as zero.
+    """
+    rules = [r for r in rulestore.rules("active") if r["kind"] in ("no_rebuy_within", "sell_cooling")]
+    if not rules or not ids or last_day < today:
+        return []
+    data = Data(market, pd.Timestamp(today))
+    by_day = {today: data}
+
+    def at(day: date) -> Data:
+        if day not in by_day:
+            by_day[day] = Data(market, pd.Timestamp(day))
+        return by_day[day]
+
+    out = []
+    selected = set(ids)
+    for rule in rules:
+        scope_ids, _ = selection(rule, data)
+        scoped_ids = sorted(selected.intersection(scope_ids))
+        if not scoped_ids:
+            continue
+        kind = rule["kind"]
+        candidates: dict[tuple[date, str], dict] = {}
+        for sale in data.past_trades(scoped_ids):
+            if sale["type"] != "SELL":
+                continue
+            end = date.fromisoformat(sale["date"][:10]) + timedelta(days=rule["params"]["days"])
+            if today <= end <= last_day:
+                key = (end, sale["symbol"] if kind == "no_rebuy_within" else "")
+                candidates.setdefault(key, sale)
+        for (end, symbol), sale in sorted(candidates.items(), key=lambda pair: pair[0]):
+            before = _waiting_verdict(rule, scoped_ids, at(end - timedelta(days=1)), end - timedelta(days=1), sale)
+            after = _waiting_verdict(rule, scoped_ids, at(end), end, sale)
+            if kind == "no_rebuy_within":
+                crossed = before["status"] == "breaks" and after["status"] == "complies"
+            else:
+                limit = rule["params"]["pct"] / 100
+                crossed = (before["value"] is not None and after["value"] is not None
+                           and before["value"] >= limit - sr.EPS and after["value"] < limit - sr.EPS)
+            if not crossed:
+                continue
+            out.append({"date": end.isoformat(), "symbol": symbol or None,
+                        "rule": {"id": rule["id"], "statement": rule["statement"], "kind": kind},
+                        "before": before["value"], "after": after["value"]})
+            if kind == "sell_cooling":
+                break                       # sales only leave the window: one crossing per rule
+    return sorted(out, key=lambda w: (w["date"], w["rule"]["id"], w["symbol"] or ""))
 
 
 def trade_check(market: Market, row: dict) -> dict | None:

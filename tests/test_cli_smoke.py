@@ -175,6 +175,29 @@ def test_cli_calendar(built):
     assert run_json("calendar", "--days", "10", "--json")["days"] == 10
     assert "--scope must be one of" in run("calendar", "--scope", "isk", code=1)
 
+    from datetime import timedelta
+
+    from radar import trading_rules as tr
+    from radar.userstore import rulestore
+
+    today = IDX[-1].date()
+    pid = userstore.default_portfolio()
+    rule = rulestore.save_rule(tr.validate({"statement": "Wait five days", "kind": "no_rebuy_within",
+                                           "params": {"days": 5}, "scope": {"portfolios": [pid]}}))
+    assert run_json("calendar", "--days", "3", "--json")["items"] == []       # an active rule without sales changes nothing
+    userstore.add_tx({"symbol": "S1", "date": (today - timedelta(days=2)).isoformat(), "type": "SELL",
+                      "quantity": 1, "price": 100, "fx_rate": 6.5, "portfolio_id": pid})
+    out = run("calendar", "--days", "3")
+    assert "rule_wait" in out and "Wait five days" in out
+    v = api_models.AgendaView.model_validate(run_json("calendar", "--days", "3", "--json"))
+    wait = next(i for i in v.items if i.kind == "rule_wait")
+    end = today + timedelta(days=3)
+    assert wait.date == end.isoformat() and wait.rule and wait.rule.id == rule
+    for day, status in ((end - timedelta(days=1), "breaks"), (end, "complies")):
+        checked = run_json("rules", "check", "buy", "S1", "1", "--portfolio", str(pid),
+                           "--date", day.isoformat(), "--json")
+        assert next(v for v in checked["verdicts"] if v["rule_id"] == rule)["status"] == status
+
 
 def test_cli_xray(built):
     """radar xray prints its tables, --json the XrayView; names, tags and scopes resolve as radar performance's."""

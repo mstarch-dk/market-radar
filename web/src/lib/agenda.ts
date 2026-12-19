@@ -9,7 +9,8 @@ export type Kind = Item["kind"];
 export type Who = "all" | "holding" | "watch";
 
 export const KINDS: [Kind, string][] = [
-  ["earnings", "Earnings"], ["ex_dividend", "Ex-dividend"], ["review", "My reviews"], ["time_stop", "Time stops"]];
+  ["earnings", "Earnings"], ["ex_dividend", "Ex-dividend"], ["review", "My reviews"], ["time_stop", "Time stops"],
+  ["rule_wait", "Rule waits"]];
 
 export const LEVEL_LABEL: Record<Level, string> = { high: "high", normal: "normal", info: "info" };
 
@@ -37,8 +38,8 @@ export function isoWeek(iso: string): { key: string; monday: string; week: numbe
   return { key: `${thursday.slice(0, 4)}-W${String(week).padStart(2, "0")}`, monday, week };
 }
 
-/** The held / watched filter and the kinds. Your own dates (reviews, time stops) are about what you own or decided,
- *  so they stay under "holding" as well as "all". */
+/** The held / watched filter and the kinds. Your own dates (reviews, time stops, rule waits) are about what you own
+ *  or decided, so they stay under "holding" as well as "all". */
 export function filterItems(items: Item[], who: Who, kinds: ReadonlySet<Kind>): Item[] {
   return items.filter((i) => kinds.has(i.kind) && (
     who === "all" || i.status === who || (who === "holding" && i.status === "own")));

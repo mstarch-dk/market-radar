@@ -3,6 +3,7 @@ and templates; trading_rules.py validates them, rulecheck.py checks an action ag
 and why you have it; and the checks you logged against them, with what you then did and why."""
 from __future__ import annotations
 
+import hashlib
 import json
 from contextlib import closing
 
@@ -92,8 +93,9 @@ def rules_version() -> str:
     if not exists():
         return "0"
     with closing(connect()) as con:
-        r = con.execute("SELECT COUNT(*) AS n, MAX(updated_at) AS t FROM trading_rules").fetchone()
-        return f"{r['n']}:{r['t']}"
+        rows = _rule_rows(con)
+    digest = hashlib.sha256(dumps(rows, sort_keys=True).encode("utf-8")).hexdigest()
+    return f"{len(rows)}:{digest}"
 
 
 def _named_scope(scope: dict, names: dict[int, str]) -> dict:

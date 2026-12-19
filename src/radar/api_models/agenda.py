@@ -1,15 +1,17 @@
-"""The calendar (agenda.py): earnings and ex-dividend dates of what you hold and watch, your review dates and the
-proposals' time stops, each with the reasons it is highlighted. A date that isn't known is listed, never guessed."""
+"""The calendar (agenda.py): earnings and ex-dividend dates of what you hold and watch, your review dates, the
+proposals' time stops and trading-rule waiting ends, each with the reasons it is highlighted. A date that isn't
+known is listed, never guessed."""
 from __future__ import annotations
 
 from typing import Literal
 
 from .common import Num, Strict
 
-AgendaKind = Literal["earnings", "ex_dividend", "review", "time_stop"]
+AgendaKind = Literal["earnings", "ex_dividend", "review", "time_stop", "rule_wait"]
 AgendaLevel = Literal["high", "normal", "info"]
 ReasonKey = Literal["held", "big_position", "near_level", "momentum_weak", "estimates_cut", "estimates_raised",
-                    "unconfirmed", "moved", "stale_date", "ex_dividend", "review_due", "time_stop", "exit_status"]
+                    "unconfirmed", "moved", "stale_date", "ex_dividend", "review_due", "time_stop", "exit_status",
+                    "rule_wait", "wait_end"]
 
 
 class AgendaReason(Strict):
@@ -33,9 +35,16 @@ class AgendaEarnings(Strict):
     rev_avg: Num = None
 
 
+class AgendaRule(Strict):
+    """The active trading rule whose waiting period ends on this item's date."""
+    id: int
+    statement: str
+    kind: Literal["no_rebuy_within", "sell_cooling"]
+
+
 class AgendaItem(Strict):
     """One dated item. `days` is counted from the as-of date (negative: a window under way, or an overdue review);
-    `weight` is a holding's share of the invested value; `id` is stable (kind:symbol:date)."""
+    `weight` is a holding's share of the invested value; `id` is stable and includes the rule id for rule waits."""
     id: str
     kind: AgendaKind
     date: str
@@ -48,6 +57,7 @@ class AgendaItem(Strict):
     weight: Num = None
     reasons: list[AgendaReason]
     earnings: AgendaEarnings | None = None
+    rule: AgendaRule | None = None
     link: str
 
 
