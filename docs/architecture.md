@@ -53,7 +53,7 @@ that only imported it (`tests/test_layers.py` holds this; the package facades `p
 - `config/rules.yaml`: the trading-rule kinds (parameters, sides, the *near* band) and generic templates.
 - `config/fee_presets.yaml`: broker fee schedules, each with the date and source of its price list.
 - `config/tax_dk.yaml`: Danish tax rates and limits per income year, each with its source and the day it was
-  checked; checked on load against `config_schema.TaxRules` (`portfolios/taxrules.py`).
+  checked, or the year it is assumed to equal; checked on load against `config_schema.TaxRules` (`portfolios/taxrules.py`).
 - `config/index_funds.yaml`: index funds Yahoo can't look through (mostly Danish investment funds, listed by Yahoo as
   stocks) and the index each tracks, as a list of countries; `portfolios/exposure.py` counts such a fund as ACWI's
   holdings in those countries (a hedged share class in its hedge currency). Checked on load against
@@ -284,7 +284,7 @@ for one.
   - `segments.py`: attribution's benchmark segments: ACWI's weights by sector and region on each day (the weekly
     snapshots drifted with the segments' returns, back-drifted before the first) and each segment's daily DKK return
     from its proxy ETFs (universe.yaml `attribution:`); a segment without a return is missing that day.
-  - `taxrules.py`: the tax rules of an income year from `config/tax_dk.yaml`, only when verified.
+  - `taxrules.py`: the tax rules of an income year from `config/tax_dk.yaml`, only when verified or marked as assumed.
   - `taxinputs.py`: each holding's ISIN (filled from imports, `universe.yaml`, the discovery map) and its tax class
     in a year from the positive list's sheet for that year.
   - `riskmodel.py`: shrunk covariance (`book_cov`: each set of holdings on its own names and ACWI, so its risk is

@@ -7674,13 +7674,16 @@ export interface components {
         };
         /**
          * TaxRulesRef
-         * @description The year's rules in config/tax_dk.yaml: the day they were checked and their sources.
+         * @description The year's rules in config/tax_dk.yaml: the day they were checked and their sources, or the
+         *     year whose rules are assumed to hold (not checked).
          */
         TaxRulesRef: {
             /** Year */
             year: number;
             /** Verified */
             verified?: string | null;
+            /** Assumed From */
+            assumed_from?: number | null;
             /** Sources */
             sources: string[];
         };

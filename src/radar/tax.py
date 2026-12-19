@@ -552,7 +552,7 @@ def year_report(market: Market, year: int, portfolio_ids: list[int] | None = Non
     head: dict[str, Any] = {
         "year": year, "asof": last.date().isoformat(), "complete_year": last >= pd.Timestamp(year, 12, 31),
         "rules": {"year": year, "verified": rules.verified.isoformat() if rules.verified else None,
-                  "sources": taxrules.sources(year)} if rules else None,
+                  "assumed_from": rules.assumed_from, "sources": taxrules.sources(year)} if rules else None,
         "disclaimer": DISCLAIMER, "persons": [], "accounts": [], "unknown": [], "actions": [], "notes": []}
     if year > last.year:
         head["notes"].append(f"{year} hasn't started in the data (prices to {last.date()})")
@@ -561,6 +561,8 @@ def year_report(market: Market, year: int, portfolio_ids: list[int] | None = Non
         head["notes"].append(f"{year} isn't over: values as of {last.date()}, so the estimate moves until 31 December")
     if rules is None:
         head["notes"].append(f"no rules for {year} in config/tax_dk.yaml: the bases are shown, no tax")
+    elif rules.assumed_from is not None:
+        head["notes"].append(f"the rules for {year} are assumed to be those of {rules.assumed_from}, not checked")
     c = _Ctx(market, real)
     openings = userstore.tax_openings()
     chosen = [p for p in real if (portfolio_ids is None or p["id"] in portfolio_ids)

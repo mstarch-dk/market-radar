@@ -357,7 +357,7 @@ Et symbol, der ikke findes på Yahoo, dukker op under *Missing tickers* på side
 
 ### tax_dk.yaml
 
-`config/tax_dk.yaml` holder de danske satser pr. indkomstår til fanen *Tax*: aktieindkomstens to satser og progressionsgrænsen, aktiesparekontoens sats og indskudsloft, PAL-satsen og reglerne for tab. Hvert tal har sin kilde på skat.dk og den dato, det er tjekket (`verified`). Et år uden afsnit, eller uden `verified`, giver grundlaget uden skat; radaren låner aldrig et andet års tal. Et nyt år tilføjer du ved at kopiere det seneste afsnit og tjekke hvert tal mod kilden. Se [Skat: radarens skatteestimat](brugervejledning/skat).
+`config/tax_dk.yaml` holder de danske satser pr. indkomstår til fanen *Tax*: aktieindkomstens to satser og progressionsgrænsen, aktiesparekontoens sats og indskudsloft, PAL-satsen og reglerne for tab. Hvert tal har sin kilde på skat.dk og den dato, det er tjekket (`verified`). Et år uden afsnit, eller uden `verified`, giver grundlaget uden skat; radaren låner aldrig et andet års tal af sig selv. Et afsnit med kun `assumed_from: 2026` regner med 2026-tallene og siger, at de er antaget; det gælder 2027, til satserne er tjekket. Et nyt år tilføjer du ved at kopiere det seneste afsnit og tjekke hvert tal mod kilden. Se [Skat: radarens skatteestimat](brugervejledning/skat).
 
 Indskudsloftet på aktiesparekontoen stod tidligere i `settings.yaml` som `propose.ask_deposit_cap` og `propose.ask_cap_year`. De to nøgler er fjernet; har du stadig dem i din egen `settings.yaml`, så slet dem (en ukendt nøgle giver en fejl ved start). Porteføljeforslagene læser nu loftet fra `tax_dk.yaml` og måler det mod kontoens værdi den 31. december året før.
 

@@ -265,8 +265,8 @@ The radar's output must be truthful: a missing value is shown as missing, never 
 
 ## Tax (`tax.py`, `model/tax.py`, `portfolios/taxrules.py`, `portfolios/taxinputs.py`)
 - **Rules per year**: `config/tax_dk.yaml`, each number with its source and the day it was checked (`verified`). A
-  year without a verified block raises `NoRules`: the report shows the bases with every tax null. Never another
-  year's numbers.
+  year without a verified block raises `NoRules`: the report shows the bases with every tax null. Another
+  year's numbers count only where the block says so (`assumed_from: 2026`), and the report then says they are assumed.
 - **DKK**: each trade at its own `fx_rate`, else Yahoo's rate that day (`performance.trade_fx`, as Returns). Values at
   the year's start and end are the last session on or before 31 December from `performance.book(rows, market,
   "cash")`: traded closes, not adjusted ones, so a distributing fund's dividend isn't counted in both its lager and

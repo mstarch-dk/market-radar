@@ -13,10 +13,11 @@ import world
 from radar import config, config_schema, tax, userstore
 from radar.market import Market
 from radar.portfolios import performance, taxrules
-from world import IDX
 
 HEADER = ["Skattemæssigt hjemsted/Tax residence", "ISIN-kode/-Code", "Navn andelsklasse/Name Shareclass"]
 ISIN = "IE00B4L5Y983"
+# The world of these tests ends on a fixed day: they trade well into "this year", which a new year hasn't room for.
+IDX = pd.bdate_range(end="2026-11-27", periods=world.N)
 LAST = IDX[-1]
 YEAR = LAST.year
 PREV = YEAR - 1
@@ -35,6 +36,7 @@ def poslist(tmp_data, sheets: dict[str, list[str]]) -> None:
 
 @pytest.fixture
 def market(tmp_data, monkeypatch):
+    monkeypatch.setattr(world, "IDX", IDX)
     world.install(tmp_data, monkeypatch)
     poslist(tmp_data, {str(PREV): [ISIN], str(YEAR): ["IE00B6R52259"]})   # THEME1 leaves the list this year
     return Market.load()
@@ -154,8 +156,18 @@ def test_openings_are_carried_in(market):
 
 def no_rules_for(year: int, monkeypatch) -> None:
     raw = config.load_yaml("tax_dk.yaml")
-    raw["years"].pop(year, None)
-    monkeypatch.setattr(taxrules, "load", lambda: config_schema.check_tax(raw))
+    checked = config_schema.check_tax(raw)
+    checked.years.pop(year, None)
+    monkeypatch.setattr(taxrules, "load", lambda: checked)
+
+
+def test_assumed_rules_give_a_tax_and_a_note(market, monkeypatch):
+    checked = config_schema.check_tax({"years": {2026: config.load_yaml("tax_dk.yaml")["years"][2026],
+                                                 2099: {"assumed_from": 2026}}})
+    monkeypatch.setattr(taxrules, "rules", lambda year: checked.years[2099])
+    r = tax.year_report(market, YEAR)
+    assert r["rules"]["assumed_from"] == 2026 and r["rules"]["verified"] is None
+    assert f"the rules for {YEAR} are assumed to be those of 2026, not checked" in r["notes"]
 
 
 def test_an_opening_anchors_the_chain_after_a_year_without_rules(market, monkeypatch):

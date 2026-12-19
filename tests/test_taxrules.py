@@ -25,6 +25,28 @@ def test_a_year_without_verified_rules_raises(monkeypatch):
     assert 2027 not in taxrules.years()
 
 
+def test_an_assumed_year_has_the_other_years_numbers_and_says_so(monkeypatch):
+    raw = config.load_yaml("tax_dk.yaml")
+    raw["years"][2030] = {"assumed_from": 2026}
+    monkeypatch.setattr(taxrules, "load", lambda: config_schema.check_tax(raw))
+    r, src = taxrules.rules(2030), taxrules.rules(2026)
+    assert r.assumed_from == 2026 and r.verified is None and 2030 in taxrules.years()
+    assert (r.share_income, r.ask, r.pension, r.losses) == (src.share_income, src.ask, src.pension, src.losses)
+    assert src.assumed_from is None and src.verified is not None
+    with pytest.raises(taxrules.NoRules):
+        taxrules.rules(2031)
+
+
+@pytest.mark.parametrize("block, why", [({"assumed_from": 2024}, "2024 has no verified rules"),
+                                        ({"assumed_from": 2030}, "2030 has no verified rules"),
+                                        ({"assumed_from": 2026, "verified": "2026-10-25"}, "holds nothing else")])
+def test_an_assumed_year_needs_a_verified_one_and_no_numbers_of_its_own(block, why):
+    raw = config.load_yaml("tax_dk.yaml")
+    raw["years"][2030] = block
+    with pytest.raises(config_schema.SettingsError, match=why):
+        config_schema.check_tax(raw)
+
+
 def test_a_misspelt_key_fails_with_its_path():
     raw = config.load_yaml("tax_dk.yaml")
     raw["years"][2026]["ask"]["deposit_kap"] = 1
