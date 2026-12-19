@@ -93,6 +93,20 @@ def test_editing_a_buy_away_cannot_leave_a_later_sale_oversold(client):
     assert r.status_code == 422 and r.json()["detail"]["issues"][0]["field"] == "quantity"
 
 
+def test_a_purchase_sold_the_same_day_can_still_be_edited(client):
+    """A buy keeps its place in the replay's ordering while it only changes its fee (or price), so a sale the
+    same day still has it to sell; the edit is saved. Lowering the quantity below the sale still refuses."""
+    same_day = IDX[205].date().isoformat()
+    buy = client.post("/api/portfolio/transactions", json=_tx(quantity=10, date=same_day)).json()["tx"]
+    client.post("/api/portfolio/transactions", json=_tx(type="SELL", quantity=10, date=same_day))
+    r = client.put(f"/api/portfolio/transactions/{buy['id']}", json=_tx(quantity=10, date=same_day, fee=3))
+    assert r.status_code == 200 and r.json()["tx"]["fee"] == 3
+    assert client.put(f"/api/portfolio/transactions/{buy['id']}",
+                      json=_tx(quantity=10, date=same_day, fee=4)).json()["tx"]["fee"] == 4
+    assert client.put(f"/api/portfolio/transactions/{buy['id']}",
+                      json=_tx(quantity=4, date=same_day, fee=4)).status_code == 422
+
+
 def test_portfolios_and_csv_export(client):
     pension = client.post("/api/portfolios", json={"name": "Pension", "kind": "pension"}).json()
     assert {p["name"] for p in client.get("/api/portfolios").json()} >= {"ASK", "frie midler", "Pension"}
