@@ -380,8 +380,8 @@ def test_positions_add_up_to_the_bases_and_show_unrealised(market):
     buy(fm, "S2", day(YEAR, 5), 4, market, fee=2, kind="SELL")
     buy(fm, "S1", day(YEAR, 3), 7, market)
     buy(fm, "THEME1", day(YEAR, 2), 5, market)
-    userstore.add_tx({"symbol": "S1", "date": day(YEAR, 30).date().isoformat(), "type": "DIVIDEND", "amount": 40.0,
-                      "portfolio_id": fm})
+    userstore.add_tx({"symbol": "S1", "date": day(YEAR, 30).date().isoformat(), "type": "DIVIDEND", "amount": 73.0,
+                      "withholding_tax": 27.0, "portfolio_id": fm})
     me = tax.year_report(market, YEAR)["persons"][0]
     rows = {x["symbol"]: x for x in me["positions"]}
     b = me["bases"]
@@ -393,7 +393,8 @@ def test_positions_add_up_to_the_bases_and_show_unrealised(market):
     assert s2["basis"] == pytest.approx(cost / 10 * 6)
     assert s2["unrealised"] == pytest.approx(s2["value"] - s2["basis"])
     assert rows["THEME1"]["treatment"] == "lager" and rows["THEME1"]["unrealised"] is None
-    assert rows["S1"]["dividends"] == 40 and rows["S1"]["sales"] == 0
+    assert rows["S1"]["dividends"] == 73 and rows["S1"]["contribution"] == 100
+    assert rows["S1"]["sales"] == 0
 
 
 def test_the_years_result_is_bridged_to_the_tax_figures(market):
