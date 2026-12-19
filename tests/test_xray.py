@@ -7,9 +7,11 @@ import pandas as pd
 import pytest
 
 from conftest import with_settings
-from radar import paths, propose, userstore, xray
-from radar.portfolios import performance
+from radar import paths, propose, universe, userstore, xray
+from radar.config_schema import check_index_funds
+from radar.portfolios import exposure, performance
 from radar.portfolios.exposure import DIMS
+from radar.sources import constituents
 from test_propose import _draft, ask, market  # noqa: F401 - the shared fixtures
 from world import IDX
 
@@ -90,8 +92,143 @@ def test_xray_cash_lines(market, ask):  # noqa: F811
     assert 0 < ledger["totals"]["cash_dkk"] < 1_000_000
     assert not any("No cash ledger" in n for n in ledger["notes"])
 
+    userstore.add_tx({"date": IDX[210].date().isoformat(), "type": "WITHDRAW", "amount": 2_000_000.0,
+                      "portfolio_id": ask["id"]})
+    negative = xray.build(market, [ask["id"]])
+    assert negative["totals"]["cash_dkk"] < 0
+    assert "The cash ledger is negative: more was bought than paid in" in negative["notes"]
+
 
 def test_xray_of_nothing_is_a_view_with_a_note(market):  # noqa: F811
-    xr = xray.build(market, [])
+    pid = userstore.save_portfolio({"name": "EMPTY", "mode": "real", "kind": "ask"})
+    xr = xray.build(market, [pid])
     assert xr["risk"] is None and xr["classes"] == [] and xr["totals"]["invested_dkk"] == 0
-    assert any("No valued holdings" in n for n in xr["notes"])
+    assert xr["selection"] == {"ids": [pid], "names": ["EMPTY"], "scope": None}
+    assert xr["totals"] == {"invested_dkk": 0, "cash_dkk": None, "unvalued": []}
+    assert xr["notes"] == ["No valued holdings in this selection"]
+
+
+def test_xray_missing_acwi_weights_says_active_weights_are_unavailable(market, ask, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(constituents, "acwi_weights", lambda **_: None)
+    xr = xray.build(market, [ask["id"]])
+    assert "ACWI's own weights are unknown (no holdings file): active weights not shown" in xr["notes"]
+    for d in DIMS:
+        rows = xr["exposure"][d]["rows"]
+        assert rows and all(r["acwi"] is None and r["active"] is None for r in rows)
+
+
+def test_xray_unknown_holding_names_the_missing_classification(market, ask, monkeypatch):  # noqa: F811
+    with paths.TRANSACTIONS_FILE.open("a", encoding="utf-8") as f:
+        f.write(f"S2,{IDX[200].date()},BUY,100,{market.closes['S2'].iloc[200]}\n")
+    sectors = universe.sectors
+
+    def without_s2_sector(tickers):
+        out = sectors(tickers).copy()
+        if "S2" in out.index:
+            out.loc["S2", "sector"] = ""
+        return out
+
+    monkeypatch.setattr(universe, "sectors", without_s2_sector)
+    xr = xray.build(market, [ask["id"]])
+    unknown = next(c for c in xr["classes"] if c["symbol"] == "S2")
+    assert unknown["class"] == "unknown"
+    assert any(n.startswith("S2: neither a known fund nor a stock with a sector") and
+               "config/index_funds.yaml" in n for n in xr["notes"])
+    missing_share = unknown["value_dkk"] / xr["totals"]["invested_dkk"]
+    for d in DIMS:
+        assert xr["exposure"][d]["coverage"] == pytest.approx(1 - missing_share)
+        assert xr["exposure"][d]["note"] == (
+            f"{missing_share:.0%} of the value can't be placed by {d} (funds not looked through, or unknown)")
+
+
+def test_xray_missing_dkk_rate_is_left_out_of_holdings_and_cash(market, ask):  # noqa: F811
+    userstore.add_tx({"date": IDX[150].date().isoformat(), "type": "DEPOSIT", "amount": 1_000.0,
+                      "portfolio_id": ask["id"]})
+    rows = userstore.transactions(portfolios=[ask["id"]])
+    expected_problems = sum(r["type"] in ("BUY", "SELL") for r in rows)
+    assert expected_problems > 0
+    market.closes = market.closes.drop(columns=["USDDKK=X"])
+
+    xr = xray.build(market, [ask["id"]])
+    assert xr["totals"]["invested_dkk"] == 0 and xr["totals"]["cash_dkk"] == 1_000
+    assert [(u["symbol"], u["reason"]) for u in xr["totals"]["unvalued"]] == [("S1", "no DKK rate")]
+    assert xr["totals"]["unvalued"][0]["quantity"] > 0
+    assert f"{ask['name']}: {expected_problems} cash row(s) without a DKK rate are left out of its cash" in xr["notes"]
+
+
+def test_xray_without_a_historical_book_leaves_realised_risk_missing(market):  # noqa: F811
+    pid = userstore.save_portfolio({"name": "FUTURE", "mode": "real", "kind": "ask"})
+    userstore.add_tx({"symbol": "S1", "date": (IDX[-1] + pd.Timedelta(days=1)).date().isoformat(), "type": "BUY",
+                      "quantity": 2, "price": float(market.closes["S1"].iloc[-1]), "portfolio_id": pid})
+    xr = xray.build(market, [pid])
+    assert xr["totals"]["invested_dkk"] > 0 and xr["risk"] is not None
+    assert xr["risk"]["realised_vol_1y"] is None and xr["risk"]["realised_max_dd_1y"] is None
+
+
+def test_xray_without_benchmark_return_history_has_no_factor_note(market, ask):  # noqa: F811
+    market.closes["ACWI"] = market.closes["ACWI"].where(market.closes.index >= market.closes.index[-10])
+    xr = xray.build(market, [ask["id"]])
+    assert xr["factors"] is None and xr["risk"] is None
+    assert not any("Factor tilts are a regression" in n for n in xr["notes"])
+    assert any(n.startswith("Risk figures not shown: none of the invested value") for n in xr["notes"])
+
+
+def test_xray_world_fund_concentration_has_a_caveat(market, ask):  # noqa: F811
+    with paths.TRANSACTIONS_FILE.open("a", encoding="utf-8") as f:
+        f.write(f"ACWI,{IDX[200].date()},BUY,3,{market.closes['ACWI'].iloc[200]}\n")
+    xr = xray.build(market, [ask["id"]])
+    acwi_value = next(c["value_dkk"] for c in xr["classes"] if c["symbol"] == "ACWI")
+    assert xr["concentration"]["world_fund_weight"] == pytest.approx(acwi_value / xr["totals"]["invested_dkk"])
+    assert 0 < xr["concentration"]["world_fund_weight"] < 1
+    assert ("A world or index fund counts as one position in the concentration figures, which understates how spread "
+            "out it is") in xr["notes"]
+
+
+def test_xray_index_fund_notes_include_hedging_and_index_caveats(market, ask, monkeypatch):  # noqa: F811
+    with paths.TRANSACTIONS_FILE.open("a", encoding="utf-8") as f:
+        for symbol in ("S2", "S3", "S4"):
+            f.write(f"{symbol},{IDX[200].date()},BUY,100,{market.closes[symbol].iloc[200]}\n")
+    meta = pd.DataFrame({
+        "class": ["index_fund", "stock", "fund", "index_fund"],
+        "sector": "Technology", "region": "us", "currency": "USD",
+        "sector_weights": None, "region_weights": None, "currency_weights": None, "detail_asof": None,
+    }, index=pd.Index(["S1", "S2", "S3", "S4"], name="ticker"))
+    monkeypatch.setattr(exposure, "ticker_meta", lambda tickers, prices: meta.loc[list(tickers)])
+    cfg = check_index_funds({
+        "indexes": {"world": {"label": "MSCI World", "countries": "all", "note": "large and mid caps only"},
+                    "em": {"label": "MSCI EM", "countries": "all"}},
+        "funds": {"S1": {"name": "World", "index": "world", "hedged": "DKK"},
+                  "S2": {"name": "Ignored stock", "index": "world"},
+                  "S3": {"name": "EM", "index": "em"}}})
+    monkeypatch.setattr(xray, "index_funds", lambda: cfg)
+
+    xr = xray.build(market, [ask["id"]])
+    assert ("S1: counted as MSCI World (ACWI's holdings in its countries), hedged to DKK; large and mid caps only"
+            in xr["notes"])
+    assert ("S3: an index fund (MSCI EM), but ACWI's holdings are unknown, so it isn't looked through"
+            in xr["notes"])
+    assert not any(n.startswith(("S2:", "S4:")) for n in xr["notes"])
+
+
+def test_xray_cache_reuses_and_invalidates_results(market, ask, monkeypatch, tmp_path):  # noqa: F811
+    """A lightweight build stand-in makes cache hits and eviction observable without dozens of full X-rays."""
+    calls = []
+
+    def build(m, ids, scope):
+        calls.append((tuple(ids), scope))
+        return {"ids": list(ids), "scope": scope, "version": userstore.transactions_version(), "call": len(calls)}
+
+    monkeypatch.setattr(xray, "build", build)
+    scope = f"tag-{tmp_path}"
+    first = xray.cached(market, [ask["id"]], scope)
+    assert first["ids"] == [ask["id"]] and first["scope"] == scope and first["call"] == 1
+    assert xray.cached(market, [ask["id"]], scope) is first and len(calls) == 1
+
+    userstore.add_tx({"date": IDX[150].date().isoformat(), "type": "DEPOSIT", "amount": 100.0,
+                      "portfolio_id": ask["id"]})
+    edited = xray.cached(market, [ask["id"]], scope)
+    assert edited["call"] == 2 and edited["version"] != first["version"]
+    for n in range(33):
+        xray.cached(market, [ask["id"]], f"{scope}-{n}")
+    rebuilt = xray.cached(market, [ask["id"]], scope)
+    assert rebuilt is not edited and rebuilt["call"] == 36 and rebuilt["version"] == edited["version"]
