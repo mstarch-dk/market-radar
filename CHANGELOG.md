@@ -11,6 +11,8 @@ have a `## X.Y.Z` section; the release workflow uses this file's section as the 
   the order they were made in, also in a file that runs from the newest to the oldest, so the average price is right.
 - **Interest that you paid is no longer imported as income.** A broker file writes it with a minus, and the import
   dropped the sign. A negative interest, dividend or deposit is now skipped, and the preview says what to enter instead.
+- **Comparing a tag follows its portfolios at once.** After a portfolio got or lost a tag, the comparison kept showing
+  the old members and value until a trade was edited or the app restarted.
 - **A purchase sold the same day can be edited.** Editing it at all, to add a fee for example, was refused as "This
   would sell more than was held in this portfolio at that date", because the check put the edited row after the sale.
   It now keeps its place in the day. An edit that leaves too few shares for a sale is still refused.
