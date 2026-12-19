@@ -363,19 +363,34 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
 
 def _cash_row(r, i, get, kind, ident, sym, isin, name, num, p) -> dict:
     """A deposit, withdrawal, dividend or interest row: an amount in DKK (other currencies are skipped: convert
-    them first). A dividend keeps its instrument so it can be matched to a symbol. `num(field)` reads a number."""
+    them first). A dividend keeps its instrument so it can be matched to a symbol. `num(field)` reads a number.
+
+    Amounts are stored positive: the type says the direction. A withdrawal written with a minus is that same
+    outflow and reads as before; everywhere else a minus says the money moved the *other* way (interest paid, a
+    dividend taken back, a fee refunded) and the row is skipped with the reason — storing its absolute value
+    would silently turn it into income, or a cost into a refund."""
     amount = num("cash_amount")
     ccy = (get(r, "currency") or "DKK").strip().upper()
+    # how to book the money when the sign says it moved the other way (None for WITHDRAW: -X is the usual way to
+    # write an outflow, so a minus there is not a disagreement to begin with)
+    other_way = {"DEPOSIT": "a withdrawal", "DIVIDEND": "a fee (a cost), or a withdrawal if it left the account",
+                 "INTEREST": "a fee (a cost), or a withdrawal if it left the account",
+                 "FEE": "interest, or a deposit if it came from outside"}.get(kind)
+    wrong_sign = amount is not None and amount < 0 and other_way is not None
     row = {"row": int(i) + 2, "ident": ident if kind == "DIVIDEND" else "", "symbol_in": sym or None,
            "isin": isin if ISIN_RE.match(isin) else None, "name": name or None,
            "date": parse_date(get(r, "date"), p.get("date_formats"), p.get("dayfirst", True)), "type": kind,
-           "quantity": None, "price": None, "fee": 0.0, "currency": "DKK", "amount": abs(amount) if amount else None,
+           "quantity": None, "price": None, "fee": 0.0, "currency": "DKK",
+           "amount": abs(amount) if amount and not wrong_sign else None,
            "portfolio": get(r, "account").strip() or None, "ext_ref": get(r, "ext_ref") or None, "skip": None}
-    wh = num("withholding_tax") if kind == "DIVIDEND" else None
+    wh = num("withholding_tax") if kind == "DIVIDEND" and not wrong_sign else None
     if wh is not None:                             # not mapped or empty: not known (None), never 0
         row["withholding_tax"] = abs(wh)
     if row["date"] is None:
         row["skip"] = f"unreadable date ({get(r, 'date')!r})"
+    elif wrong_sign:
+        row["skip"] = (f"a negative {kind.lower()} ({amount:g} DKK): the money moved the other way than the row's "
+                       f"type says. Book it as {other_way} instead.")
     elif not row["amount"]:
         row["skip"] = f"a {kind.lower()} without a cash amount (map the cash amount column)"
     elif ccy != "DKK":
