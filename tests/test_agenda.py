@@ -252,3 +252,47 @@ def test_ics_escapes_text_and_folds_utf8_by_octets():
     assert any(line.startswith(" ") for line in physical)
     assert f"SUMMARY:Earnings: LØNG — {'Æ' * 40}\\,\\;\\\\" in lines
     assert "DESCRIPTION:first line\\nsecond\\, line\\; \\\\ path " + "ø" * 80 in lines
+
+
+def ics_uids(view: dict, history: pd.DataFrame | None = None) -> list[str]:
+    _, lines = unfold_ics(agenda.ics(view, datetime(2026, 10, 25, tzinfo=UTC), history))
+    return [line for line in lines if line.startswith("UID:")]
+
+
+@pytest.mark.parametrize("later", [("2026-11-05",), ("2026-11-04", "2026-11-04"), ("2026-10-30", "2026-11-03")])
+def test_ics_an_earnings_date_that_moves_keeps_its_uid(later):
+    """Else a second import leaves the old date in the calendar beside the new one."""
+    first = cal(("A", "2026-10-20", "2026-11-02", "2026-11-06"))
+    both = cal(("A", "2026-10-20", "2026-11-02", "2026-11-06"), ("A", "2026-10-24", *later))
+    before, after = build([me("A")], first), build([me("A")], both)
+    assert item(before, "earnings", "A")["id"] != item(after, "earnings", "A")["id"]
+    assert ics_uids(before, first) == ics_uids(after, both)
+
+
+def test_ics_the_next_report_and_another_share_get_their_own_uid():
+    old = cal(("A", "2026-07-20", "2026-08-03"))
+    both = cal(("A", "2026-07-20", "2026-08-03"), ("A", "2026-10-24", "2026-11-02"), ("B", "2026-10-24", "2026-11-02"))
+    august = agenda.build([me("A")], {}, old, {}, [], None, set(), date(2026, 7, 25), typed().calendar)
+    uids = ics_uids(august, old) + ics_uids(build([me("A"), me("B")], both), both)
+    assert len(uids) == len(set(uids)) == 3
+
+
+def test_ics_a_moved_dividend_keeps_its_uid_and_next_months_gets_its_own():
+    reads = [("A", "2026-10-01", None, None, {"ex_dividend": pd.Timestamp("2026-10-28")}),
+             ("A", "2026-10-24", None, None, {"ex_dividend": pd.Timestamp("2026-10-30")}),
+             ("A", "2026-10-25", None, None, {"ex_dividend": pd.Timestamp("2026-11-27")})]
+    a, b, c = (ics_uids(build([me("A")], cal(*reads[:n]), days=40), cal(*reads[:n])) for n in (1, 2, 3))
+    assert len(a) == 1 and a == b and c != a
+
+
+def test_ics_two_entries_for_the_same_share_and_day_are_two_events():
+    def entry(name, day="2026-11-01"):
+        return {"name": name, "title": name, "meta": {"status": "open", "review_by": day, "ticker": "A"}}
+
+    uids = ics_uids(build([], cal(), journal=[entry("bought"), entry("added")]))
+    assert len(set(uids)) == 2
+    assert ics_uids(build([], cal(), journal=[entry("bought", "2026-11-08")]))[0] in uids      # a review put off
+    stops = {"asof": "2026-10-25", "proposals": [
+        {"date": d, "portfolio": "Main", "names": [{"ticker": "A", "days_to_time_stop": 5, "status": "Intact"}]}
+        for d in ("2026-05-01", "2026-05-02")]}
+    assert len(set(ics_uids(build([], cal(), exits=stops)))) == 2

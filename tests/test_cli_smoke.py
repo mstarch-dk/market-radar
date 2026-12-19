@@ -199,6 +199,15 @@ def test_cli_calendar(built):
         assert next(v for v in checked["verdicts"] if v["rule_id"] == rule)["status"] == status
 
 
+def test_cli_calendar_ics_without_items_writes_nothing(built, monkeypatch):
+    from radar import agenda
+
+    real = agenda.collect
+    monkeypatch.setattr(agenda, "collect", lambda *a, **k: real(*a, **k) | {"items": []})
+    assert "no file written" in run("calendar", "--ics", code=1)
+    assert not (built / "exports" / "calendar.ics").exists()
+
+
 def test_cli_calendar_ics(built):
     """--ics alone writes the selected real items, with stable UIDs and a private-data warning."""
     from datetime import timedelta

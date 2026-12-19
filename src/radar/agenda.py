@@ -353,9 +353,38 @@ def _ics_summary(view: dict, item: dict) -> str:
     return title
 
 
-def ics(view: dict, now: datetime | None = None) -> bytes:
+# Reads of one stock whose dates are at most this many days apart are the same report or dividend, moved
+ICS_SAME_EVENT = {"earnings": ("earnings_start", 45), "ex_dividend": ("ex_dividend", 15)}
+
+
+def _ics_identity(item: dict, history: pd.DataFrame | None) -> str:
+    """What makes an item the same one in a later export. The item's own id has its date in it, so a date that moves
+    would leave the old event in the calendar beside the new one. Earnings and dividends are therefore known by the
+    first date read for them (`history`: external.load_calendar), and a review by its journal entry. Two proposals
+    can have the same share and time stop, so the proposal counts too."""
+    kind = item["kind"]
+    if kind == "review":
+        return f"review:{item['link']}"
+    if kind == "time_stop":
+        return f"{item['id']}:{item['reasons'][0]['text']}"
+    if kind not in ICS_SAME_EVENT:
+        return item["id"]
+    column, gap = ICS_SAME_EVENT[kind]
+    reads = [] if history is None or history.empty else list(
+        history[history["ticker"] == item["symbol"]].sort_values("fetched")[column])
+    first = last = None
+    for day in [*map(_day, reads), date.fromisoformat(item["date"])]:
+        if day is None:
+            continue
+        if first is None or last is None or abs((day - last).days) > gap:
+            first = day
+        last = day
+    return f"{kind}:{item['symbol']}:{first}"
+
+
+def ics(view: dict, now: datetime | None = None, history: pd.DataFrame | None = None) -> bytes:
     """The selected items as an RFC 5545 calendar. All-day DTEND values are exclusive, so a range includes its last
-    day. UUIDs derived from the item ids keep their UIDs stable when the file is exported and imported again."""
+    day. A UID is derived from what identifies the item (`_ics_identity`), so importing a later export updates it."""
     stamp = now or datetime.now(UTC)
     if stamp.tzinfo is None:
         stamp = stamp.replace(tzinfo=UTC)
@@ -365,7 +394,7 @@ def ics(view: dict, now: datetime | None = None) -> bytes:
     for item in view["items"]:
         start = date.fromisoformat(item["date"])
         end = date.fromisoformat(item["date_end"]) if item.get("date_end") else start
-        uid = uuid.uuid5(uuid.NAMESPACE_URL, f"market-radar:calendar:{item['id']}")
+        uid = uuid.uuid5(uuid.NAMESPACE_URL, f"market-radar:calendar:{_ics_identity(item, history)}")
         description = "\n".join(reason["text"] for reason in item["reasons"])
         lines += ["BEGIN:VEVENT", f"UID:{uid}@market-radar.invalid", f"DTSTAMP:{stamped}",
                   f"DTSTART;VALUE=DATE:{start:%Y%m%d}", f"DTEND;VALUE=DATE:{end + timedelta(days=1):%Y%m%d}",
@@ -379,7 +408,7 @@ def ics(view: dict, now: datetime | None = None) -> bytes:
 def write_ics(view: dict, out: Path | None = None) -> Path:
     """Write the private calendar export to `exports/calendar.ics`, or to `out` when called by another interface."""
     out = out or (paths.HOME / "exports").now() / "calendar.ics"
-    payload = ics(view)
+    payload = ics(view, history=external.load_calendar())
 
     def write(tmp: Path) -> None:
         tmp.write_bytes(payload)

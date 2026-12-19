@@ -313,6 +313,8 @@ def calendar(names: list[str] = typer.Argument(None, help="Portfolio names (defa
     ids = (portfolio_ids(names, tag) if (names or tag) else
            userstore.portfolio_ids(scope) if scope else userstore.portfolio_ids())
     v = agenda.collect(Market.load(), d, ids, scope, days)
+    if as_ics and not v["items"]:              # RFC 5545 has no empty calendar
+        raise SystemExit("Nothing in this window to export: no file written.")
     if as_ics:
         f = agenda.write_ics(v)
         typer.echo(f"Wrote {f}.", err=as_json)
