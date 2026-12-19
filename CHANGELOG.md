@@ -13,6 +13,8 @@ have a `## X.Y.Z` section; the release workflow uses this file's section as the 
 - **A broker file with the newest trades first can be imported.** The rows were checked in the file's order, so a sale
   above its purchase was refused as "This would sell more than was held". Now the dates decide. Trades of one day keep
   the order they were made in, also in a file that runs from the newest to the oldest, so the average price is right.
+- **A dividend missing in one account shows, also when another account has it.** With the same share in two accounts,
+  booking the dividend in one hid that it was missing in the other, and the year's tax was shown as exact.
 - **Interest that you paid is no longer imported as income.** A broker file writes it with a minus, and the import
   dropped the sign. A negative interest, dividend or deposit is now skipped, and the preview says what to enter instead.
 - **A purchase sold the same day can be edited.** Editing it at all, to add a fee for example, was refused as "This

@@ -289,18 +289,18 @@ def _dividends(c: _Ctx, fm: list[dict], year: int) -> list[dict]:
 def _missing_dividends(c: _Ctx, fm: list[dict], year: int) -> list[dict]:
     """Dividends the prices say were paid while no DIVIDEND row is booked. An ex-dividend day is a step up in the
     dividend factor (adjusted / traded close) on a day the account held the security (by its trades, so a gap in
-    another holding's prices doesn't hide it); a booking from a week before to PAY_DAYS after counts, and an ex-day
-    younger than PAY_DAYS may be unpaid, so it is skipped. Each comes with an estimate of the amount in DKK from the
-    size of the step (per share: step / (1 + step) × the traded close before), None when a price or rate is missing;
-    an estimate to start from, not what was paid (withholding tax and the exact amount are on the broker's note)."""
+    another holding's prices doesn't hide it); a booking on that account from a week before to PAY_DAYS after counts,
+    and an ex-day younger than PAY_DAYS may be unpaid, so it is skipped. Each comes with an estimate of the amount in
+    DKK from the size of the step (per share: step / (1 + step) × the traded close before), None when a price or rate is
+    missing; an estimate to start from, not what was paid (withholding tax and the exact amount are on the broker's note)."""
     raw = c.market.raw_closes()
     if raw is None:
         return []
-    booked: dict[str, list[pd.Timestamp]] = {}
+    booked: dict[tuple[int, str], list[pd.Timestamp]] = {}
     for p in fm:
         for r in c.rows[p["id"]]:
             if r["type"] == "DIVIDEND" and r["symbol"]:
-                booked.setdefault(r["symbol"], []).append(pd.Timestamp(str(r["date"])[:10]))
+                booked.setdefault((p["id"], r["symbol"]), []).append(pd.Timestamp(str(r["date"])[:10]))
     start, end = pd.Timestamp(year - 1, 12, 31), _year_end(year, c.last)
     wait, before = pd.Timedelta(days=PAY_DAYS), pd.Timedelta(days=7)
     out = []
@@ -319,7 +319,7 @@ def _missing_dividends(c: _Ctx, fm: list[dict], year: int) -> list[dict]:
                 held = sum(q for t, q in ts if t < d)             # held at the close before the ex-day
                 if held <= 1e-9 or d > c.last - wait:
                     continue
-                if any(d - before <= x <= d + wait for x in booked.get(sym, [])):
+                if any(d - before <= x <= d + wait for x in booked.get((p["id"], sym), [])):
                     continue
                 prev = raw[sym][raw.index < d].dropna()
                 rate = c.rate({"symbol": sym, "date": d.date().isoformat()})

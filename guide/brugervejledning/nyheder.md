@@ -12,6 +12,10 @@ Hvad der er nyt i hver version af Market Radar, med den nyeste først, og om der
 
 - **Ved opdatering** skal du ikke gøre noget.
 
+**Et manglende udbytte på én konto skjules ikke længere af en anden.** Har du samme aktie på to konti, og er udbyttet kun bogført på den ene, siger fanen *Tax* nu, at det mangler på den anden. Se [Skat: radarens skatteestimat](brugervejledning/skat).
+
+- **Ved opdatering** skal du ikke gøre noget.
+
 **Skattefanen forklarer årets resultat og siger, hvad du skal gøre.** Fanen *Tax* på *Portfolio* er bygget om, så den læses ovenfra og ned. Se [Skat: radarens skatteestimat](brugervejledning/skat).
 
 - **Overblikket** viser skatten pr. pulje så sikkert, som den kan: *Estimate*, *At most* (det fremførte er ukendt, regnet som 0), *At least* (kun det bogførte udbytte) eller *Not known yet*. Før stod der bare –.
