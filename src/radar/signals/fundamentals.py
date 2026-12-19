@@ -96,198 +96,228 @@ def dps_by_year(adj: pd.Series, raw: pd.Series, min_share: float = 0.0005) -> di
     return {int(y): float(years[y]) for y in full}
 
 
-def metrics(facts: pd.DataFrame, asof, cfg: dict, financial: bool, mcap: float | None,  # noqa: C901 (one block per metric; to split)
+def metrics(facts: pd.DataFrame, asof, cfg: dict, financial: bool, mcap: float | None,
             price_on=None, dps: dict[int, float] | None = None, known_by=None) -> dict:
     """One stock's metrics. `price_on(day)` gives the share price in the reporting currency on a day (for the
     value metrics' own history), `mcap` today's market value in the reporting currency. Returns {"values": what
     is shown, "rank": oriented so higher is better, "notes", "period_end", "basis"}."""
-    asof = pd.Timestamp(asof)
-    facts, known_by = periods.view(facts, known_by), None     # resolved once: every lookup below reads the view
-    notes: list[str] = []
-    rng = cfg.get("ranges") or {}
-    ttm_age, fy_age = cfg["ttm_max_age_days"], cfg["annual_max_age_days"]
+    return _Metrics(facts, asof, cfg, financial, mcap, price_on, dps, known_by).run()
 
-    def ttm(item: str) -> periods.Value | None:
-        return _fresh(periods.ttm(facts, item, known_by), asof, ttm_age)
 
-    def bal(item: str, on=None) -> periods.Value | None:
-        v = periods.instant(facts, item, known_by, on)
-        return v if on is not None else _fresh(v, asof, ttm_age)
+class _Metrics:
+    """One stock's metric state, statement lookups and calculations."""
 
-    def annual(item):
-        return _years(periods.annual(facts, item, known_by), asof, cfg["stability_years"], fy_age)
+    def __init__(self, facts: pd.DataFrame, asof, cfg: dict, financial: bool, mcap: float | None,
+                 price_on=None, dps: dict[int, float] | None = None, known_by=None):
+        self.asof = pd.Timestamp(asof)
+        self.facts, self.known_by = periods.view(facts, known_by), None  # resolved once for every lookup below
+        self.cfg = cfg
+        self.financial = financial
+        self.mcap = mcap
+        self.price_on = price_on
+        self.dps = dps
+        self.notes: list[str] = []
+        self.rng = cfg.get("ranges") or {}
+        self.ttm_age, self.fy_age = cfg["ttm_max_age_days"], cfg["annual_max_age_days"]
+        self.fy_items: dict[str, pd.Timestamp] = {}  # cash-flow items read from the latest fiscal year instead
 
-    fy_items: dict[str, pd.Timestamp] = {}       # cash-flow items read from the latest fiscal year instead
+    def ttm(self, item: str) -> periods.Value | None:
+        return _fresh(periods.ttm(self.facts, item, self.known_by), self.asof, self.ttm_age)
 
-    def flow(item: str) -> periods.Value | None:
+    def bal(self, item: str, on=None) -> periods.Value | None:
+        v = periods.instant(self.facts, item, self.known_by, on)
+        return v if on is not None else _fresh(v, self.asof, self.ttm_age)
+
+    def annual(self, item: str) -> pd.Series:
+        return _years(periods.annual(self.facts, item, self.known_by), self.asof,
+                      self.cfg["stability_years"], self.fy_age)
+
+    def flow(self, item: str) -> periods.Value | None:
         """A cash-flow item's last twelve months; when there is none within `ttm_max_age_days` (a company whose
         cash flow statement comes only for the full year), its latest fiscal year within `annual_max_age_days`."""
-        v = ttm(item)
+        v = self.ttm(item)
         if v is not None:
             return v
-        fy = periods.annual(facts, item, known_by).dropna()
-        if fy.empty or (asof - fy.index[-1]).days > fy_age:
+        fy = periods.annual(self.facts, item, self.known_by).dropna()
+        if fy.empty or (self.asof - fy.index[-1]).days > self.fy_age:
             return None
-        fy_items[item] = fy.index[-1]
+        self.fy_items[item] = fy.index[-1]
         return periods.Value(float(fy.iloc[-1]), fy.index[-1], "fy")
 
-    rev, ebit, cfo, capex = ttm("revenue"), ttm("operating_income"), flow("cfo"), flow("capex")
-    ni, pretax, tax, dna, interest = ttm("net_income"), ttm("pretax"), ttm("income_tax"), ttm("dna"), ttm("interest")
-    assets, cl, cash = bal("total_assets"), bal("current_liabilities"), bal("cash")
-    equity = bal("equity")
-    latest = periods.latest_end(facts, known_by)
-    if rev is None and latest is not None and (asof - latest).days > ttm_age:
-        notes.append(f"latest report ends {latest:%d %b %Y}, more than {ttm_age} days ago: left out")
-    debt_parts = [bal("debt_current"), bal("debt_noncurrent")]
-    debt = _debt(facts, debt_parts) if assets is not None else None
-    if assets is not None:
-        if debt is None:
-            notes.append("debt reported before but not on the latest balance sheet: net debt, interest cover and "
-                         "EV left out")
-        elif all(_v(x) is None for x in debt_parts):
-            notes.append("no debt line in any report: counted as no debt")
-    # zero: debt is known here (a line is reported, or none ever was); the part not reported is none
-    debt_c = _v(debt_parts[0]) or 0.0
-    cash_v = _v(cash)
-    other = sum(_v(bal(i)) or 0.0 for i in ("minority", "preferred"))   # zero: most filers have neither
-
-    vals: dict[str, float | None] = {m: None for m in ALL_METRICS}
-    nd_rank: float | None = None   # what nd_ebitda ranks by: net cash ties as best, debt without EBITDA as worst
-    vals |= {"rev_cagr": None, "ev_ebit": None, "pe": None, "pb": None, "fcf": None, "ebitda": None}
-
-    def check(key, v):
-        lo_hi = rng.get(key)
+    def check(self, key: str, v: float | None) -> float | None:
+        lo_hi = self.rng.get(key)
         if v is not None and lo_hi and not lo_hi[0] <= v <= lo_hi[1]:
-            notes.append(f"{key} {v:.3g} outside {lo_hi[0]}–{lo_hi[1]}: left out")
+            self.notes.append(f"{key} {v:.3g} outside {lo_hi[0]}–{lo_hi[1]}: left out")
             return None
         return v
 
-    # --- quality (each value read once: a fact whose value doesn't parse counts as missing)
-    r_, ebit_v, ni_v, cfo_v, capex_v = _v(rev), _v(ebit), _v(ni), _v(cfo), _v(capex)
-    assets_v, equity_v, cl_v = _v(assets), _v(equity), _v(cl)
-    fcf = cfo_v - capex_v if cfo_v is not None and capex_v is not None else None
-    fcf_rev = r_
-    if fcf is not None and cfo is not None and capex is not None and {"cfo", "capex"} & fy_items.keys():
-        # a fiscal year's FCF: both parts from that year, set against that year's revenue
-        fcf_rev = num(periods.annual(facts, "revenue", known_by).get(cfo.end))
-        if cfo.end != capex.end:
-            fcf = None
-    vals["fcf"] = fcf
-    if financial:
-        eq = equity_v
-        eq_ago = bal("equity", on=asof - timedelta(days=300))
-        eq_ago_v = _v(eq_ago)
-        eq_avg = eq
-        if eq is not None and equity is not None and eq_ago is not None and eq_ago_v is not None \
-                and eq_ago.end < equity.end - timedelta(days=250):
-            eq_avg = (eq + eq_ago_v) / 2
-        vals["roe"] = check("roe", ni_v / eq_avg if ni_v is not None and eq_avg and eq_avg > 0 else None)
-        ni_y, eq_y = annual("net_income"), annual("equity")
-        roe_y = (ni_y / eq_y.reindex(ni_y.index)).dropna()
-        roe_y = roe_y[eq_y.reindex(roe_y.index) > 0]
-        if len(roe_y) >= cfg["min_fy_points"]:
-            vals["roe_stability"] = float(roe_y.std(ddof=1) * 100)
-        if equity_v is not None and assets_v is not None and assets_v > 0:
-            vals["equity_assets"] = equity_v / assets_v
-    else:
-        if fcf is not None and fcf_rev and fcf_rev > 0:
-            vals["fcf_margin"] = check("fcf_margin", fcf / fcf_rev)
-        if ebit_v is not None and assets is not None and assets_v is not None and cash_v is not None and cl_v is not None:
-            ic = assets_v - cash_v - (cl_v - debt_c)
-            ago = assets.end - timedelta(days=300)
-            a0 = bal("total_assets", on=ago)
-            ic0: float | None = None
-            if a0 is not None and (assets.end - a0.end).days <= 430:
-                a0_v, c0, l0 = _v(a0), _v(bal("cash", on=ago)), _v(bal("current_liabilities", on=ago))
-                if a0_v is not None and c0 is not None and l0 is not None:
-                    # zero: current debt not reported a year ago is none (as for today's capital)
-                    ic0 = a0_v - c0 - (l0 - (_v(bal("debt_current", on=ago)) or 0.0))
-            ic_avg = (ic + ic0) / 2 if ic0 is not None and ic0 > 0 else ic
-            p, t = _v(pretax), _v(tax)
-            rate = min(max(t / p, 0.0), 0.40) if p and p > 0 and t is not None else 0.25
-            vals["roic"] = check("roic", ebit_v * (1 - rate) / ic_avg if ic_avg and ic_avg > 0 else None)
-        rev_y, gp_y, cogs_y = annual("revenue"), annual("gross_profit"), annual("cost_of_revenue")
-        margin = (gp_y / rev_y.reindex(gp_y.index)) if not gp_y.empty else \
-            ((rev_y - cogs_y.reindex(rev_y.index)) / rev_y) if not cogs_y.empty else pd.Series(dtype="float64")
-        margin = margin.dropna()
-        basis = "gross"
-        if len(margin) < cfg["min_fy_points"]:
-            op_y = annual("operating_income")
-            margin, basis = (op_y / rev_y.reindex(op_y.index)).dropna(), "operating"
-        margin = margin[(margin >= -1) & (margin <= 1)]
-        if len(margin) >= cfg["min_fy_points"]:
-            vals["gm_stability"] = float(margin.std(ddof=1) * 100)
-            if basis == "operating":
-                notes.append("no cost of revenue reported: margin stability on the operating margin")
-        rev_y = rev_y.dropna()
-        if len(rev_y) >= cfg["min_fy_points"]:
-            vals["rev_stability"], vals["rev_cagr"] = _trend(rev_y)
-        # zero: without D&A, EBITDA is taken as EBIT, a floor: leverage on it reads worse, never better
-        ebitda = ebit_v + (_v(dna) or 0.0) if ebit_v is not None else None
-        vals["ebitda"] = ebitda
-        if debt is not None and cash_v is not None and ebitda is not None:
-            nd = debt - cash_v
-            vals["nd_ebitda"] = check("nd_ebitda", nd / ebitda) if ebitda > 0 else None
-            if nd <= 0:
-                nd_rank = -1.0                              # net cash: best, tied
-            elif ebitda <= 0:
-                nd_rank = 99.0                              # debt and no earnings to carry it: worst
-                notes.append("net debt with negative EBITDA")
-            else:
-                nd_rank = vals["nd_ebitda"]
-        if ebit_v is not None:
-            cap = cfg["interest_cover_cap"]
-            interest_v = _v(interest)
-            i = abs(interest_v) if interest_v is not None else None   # Yahoo's sign varies by company
-            if ebit_v <= 0:
-                vals["interest_cover"] = 0.0
-            elif i:
-                vals["interest_cover"] = min(ebit_v / i, cap)
-            elif debt is not None and assets_v is not None and debt <= 0.05 * assets_v:
-                vals["interest_cover"] = float(cap)         # next to no debt, no interest line
-    vals["div_years"] = dividend_years(dps, asof.year - 1)
+    def run(self) -> dict:
+        rev, ebit, cfo, capex = self.ttm("revenue"), self.ttm("operating_income"), self.flow("cfo"), self.flow("capex")
+        ni, pretax, tax, dna, interest = (self.ttm("net_income"), self.ttm("pretax"), self.ttm("income_tax"),
+                                         self.ttm("dna"), self.ttm("interest"))
+        assets, cl, cash = self.bal("total_assets"), self.bal("current_liabilities"), self.bal("cash")
+        equity = self.bal("equity")
+        latest = periods.latest_end(self.facts, self.known_by)
+        if rev is None and latest is not None and (self.asof - latest).days > self.ttm_age:
+            self.notes.append(f"latest report ends {latest:%d %b %Y}, more than {self.ttm_age} days ago: left out")
+        debt_parts = [self.bal("debt_current"), self.bal("debt_noncurrent")]
+        debt = _debt(self.facts, debt_parts) if assets is not None else None
+        if assets is not None:
+            if debt is None:
+                self.notes.append("debt reported before but not on the latest balance sheet: net debt, interest cover and "
+                                  "EV left out")
+            elif all(_v(x) is None for x in debt_parts):
+                self.notes.append("no debt line in any report: counted as no debt")
+        # zero: debt is known here (a line is reported, or none ever was); the part not reported is none
+        debt_c = _v(debt_parts[0]) or 0.0
+        cash_v = _v(cash)
+        other = sum(_v(self.bal(i)) or 0.0 for i in ("minority", "preferred"))  # zero: most filers have neither
 
-    # --- value
-    if mcap is None or mcap <= 0:
-        if mcap is None:
-            notes.append("no market value (price, shares or exchange rate missing): value metrics left out")
-    else:
-        vals["shareholder_yield"] = check("shareholder_yield", _shy(flow, mcap))
-        if financial:
-            if equity_v is not None and equity_v > 0:
-                vals["bp"] = equity_v / mcap
-                vals["pb"] = mcap / equity_v
-            if ni_v is not None:
-                vals["ep"] = ni_v / mcap
-                vals["pe"] = mcap / ni_v if ni_v > 0 else None
-                vals["ep_vs_history"] = _own_history(facts, "net_income", None, vals["ep"], price_on, asof, cfg,
-                                                     known_by)
+        self.vals: dict[str, float | None] = {m: None for m in ALL_METRICS}
+        self.nd_rank: float | None = None  # net cash ties as best, debt without EBITDA as worst
+        self.vals |= {"rev_cagr": None, "ev_ebit": None, "pe": None, "pb": None, "fcf": None, "ebitda": None}
+
+        # --- quality (each value read once: a fact whose value doesn't parse counts as missing)
+        r_, ebit_v, ni_v, cfo_v, capex_v = _v(rev), _v(ebit), _v(ni), _v(cfo), _v(capex)
+        assets_v, equity_v, cl_v = _v(assets), _v(equity), _v(cl)
+        fcf = cfo_v - capex_v if cfo_v is not None and capex_v is not None else None
+        fcf_rev = r_
+        if fcf is not None and cfo is not None and capex is not None and {"cfo", "capex"} & self.fy_items.keys():
+            # a fiscal year's FCF: both parts from that year, set against that year's revenue
+            fcf_rev = num(periods.annual(self.facts, "revenue", self.known_by).get(cfo.end))
+            if cfo.end != capex.end:
+                fcf = None
+        self.vals["fcf"] = fcf
+        self.ebit_v, self.ni_v, self.assets_v, self.equity_v, self.cl_v = ebit_v, ni_v, assets_v, equity_v, cl_v
+        self.equity, self.assets, self.pretax, self.tax = equity, assets, pretax, tax
+        self.dna, self.interest, self.debt_c = dna, interest, debt_c
+        self.fcf, self.fcf_rev, self.debt, self.cash_v, self.other = fcf, fcf_rev, debt, cash_v, other
+
+        self.quality()
+        self.value()
+
+        if self.fy_items:
+            self.notes.append(f"cash flow ({', '.join(sorted(self.fy_items))}) from the fiscal year ending "
+                              f"{max(self.fy_items.values()):%d %b %Y}: no 12-month figure within {self.ttm_age} days")
+        rank = {}
+        for m in ALL_METRICS:
+            v = self.nd_rank if m == "nd_ebitda" else self.vals.get(m)
+            rank[m] = None if v is None else (-v if m in LOWER_BETTER else v)
+        ends = [x.end for x in (rev, ebit, cfo, ni) if x is not None]
+        return {"values": self.vals, "rank": rank, "notes": self.notes,
+                "period_end": max(ends).date().isoformat() if ends else None,
+                "basis": next((x.basis for x in (rev, ni) if x is not None), None)}
+
+    def quality(self) -> None:
+        vals = self.vals
+        if self.financial:
+            eq = self.equity_v
+            eq_ago = self.bal("equity", on=self.asof - timedelta(days=300))
+            eq_ago_v = _v(eq_ago)
+            eq_avg = eq
+            if eq is not None and self.equity is not None and eq_ago is not None and eq_ago_v is not None \
+                    and eq_ago.end < self.equity.end - timedelta(days=250):
+                eq_avg = (eq + eq_ago_v) / 2
+            vals["roe"] = self.check("roe", self.ni_v / eq_avg
+                                     if self.ni_v is not None and eq_avg and eq_avg > 0 else None)
+            ni_y, eq_y = self.annual("net_income"), self.annual("equity")
+            roe_y = (ni_y / eq_y.reindex(ni_y.index)).dropna()
+            roe_y = roe_y[eq_y.reindex(roe_y.index) > 0]
+            if len(roe_y) >= self.cfg["min_fy_points"]:
+                vals["roe_stability"] = float(roe_y.std(ddof=1) * 100)
+            if self.equity_v is not None and self.assets_v is not None and self.assets_v > 0:
+                vals["equity_assets"] = self.equity_v / self.assets_v
         else:
-            if fcf is not None:
-                vals["fcf_yield"] = check("fcf_yield", fcf / mcap)
-            if ebit_v is not None and debt is not None and cash_v is not None:
-                ev = mcap + debt - cash_v + other
-                if ev > 0:
-                    vals["ebit_ev"] = check("ebit_ev", ebit_v / ev)
-                    vals["ev_ebit"] = ev / ebit_v if ebit_v > 0 else None
-
-                    if vals["ebit_ev"] is not None:
-                        vals["ey_vs_history"] = _own_history(facts, "operating_income", True, vals["ebit_ev"],
-                                                             price_on, asof, cfg, known_by)
+            if self.fcf is not None and self.fcf_rev and self.fcf_rev > 0:
+                vals["fcf_margin"] = self.check("fcf_margin", self.fcf / self.fcf_rev)
+            if (self.ebit_v is not None and self.assets is not None and self.assets_v is not None
+                    and self.cash_v is not None and self.cl_v is not None):
+                ic = self.assets_v - self.cash_v - (self.cl_v - self.debt_c)
+                ago = self.assets.end - timedelta(days=300)
+                a0 = self.bal("total_assets", on=ago)
+                ic0: float | None = None
+                if a0 is not None and (self.assets.end - a0.end).days <= 430:
+                    a0_v = _v(a0)
+                    c0, l0 = _v(self.bal("cash", on=ago)), _v(self.bal("current_liabilities", on=ago))
+                    if a0_v is not None and c0 is not None and l0 is not None:
+                        # zero: current debt not reported a year ago is none (as for today's capital)
+                        ic0 = a0_v - c0 - (l0 - (_v(self.bal("debt_current", on=ago)) or 0.0))
+                ic_avg = (ic + ic0) / 2 if ic0 is not None and ic0 > 0 else ic
+                p, t = _v(self.pretax), _v(self.tax)
+                rate = min(max(t / p, 0.0), 0.40) if p and p > 0 and t is not None else 0.25
+                vals["roic"] = self.check("roic", self.ebit_v * (1 - rate) / ic_avg if ic_avg and ic_avg > 0 else None)
+            rev_y = self.annual("revenue")
+            gp_y, cogs_y = self.annual("gross_profit"), self.annual("cost_of_revenue")
+            margin = (gp_y / rev_y.reindex(gp_y.index)) if not gp_y.empty else \
+                ((rev_y - cogs_y.reindex(rev_y.index)) / rev_y) if not cogs_y.empty else pd.Series(dtype="float64")
+            margin = margin.dropna()
+            basis = "gross"
+            if len(margin) < self.cfg["min_fy_points"]:
+                op_y = self.annual("operating_income")
+                margin, basis = (op_y / rev_y.reindex(op_y.index)).dropna(), "operating"
+            margin = margin[(margin >= -1) & (margin <= 1)]
+            if len(margin) >= self.cfg["min_fy_points"]:
+                vals["gm_stability"] = float(margin.std(ddof=1) * 100)
+                if basis == "operating":
+                    self.notes.append("no cost of revenue reported: margin stability on the operating margin")
+            rev_y = rev_y.dropna()
+            if len(rev_y) >= self.cfg["min_fy_points"]:
+                vals["rev_stability"], vals["rev_cagr"] = _trend(rev_y)
+            # zero: without D&A, EBITDA is taken as EBIT, a floor: leverage on it reads worse, never better
+            ebitda = self.ebit_v + (_v(self.dna) or 0.0) if self.ebit_v is not None else None
+            vals["ebitda"] = ebitda
+            if self.debt is not None and self.cash_v is not None and ebitda is not None:
+                nd = self.debt - self.cash_v
+                vals["nd_ebitda"] = self.check("nd_ebitda", nd / ebitda) if ebitda > 0 else None
+                if nd <= 0:
+                    self.nd_rank = -1.0                       # net cash: best, tied
+                elif ebitda <= 0:
+                    self.nd_rank = 99.0                       # debt and no earnings to carry it: worst
+                    self.notes.append("net debt with negative EBITDA")
                 else:
-                    notes.append("enterprise value ≤ 0 (more cash than market value and debt): EBIT/EV left out")
+                    self.nd_rank = vals["nd_ebitda"]
+            if self.ebit_v is not None:
+                cap = self.cfg["interest_cover_cap"]
+                interest_v = _v(self.interest)
+                i = abs(interest_v) if interest_v is not None else None  # Yahoo's sign varies by company
+                if self.ebit_v <= 0:
+                    vals["interest_cover"] = 0.0
+                elif i:
+                    vals["interest_cover"] = min(self.ebit_v / i, cap)
+                elif self.debt is not None and self.assets_v is not None and self.debt <= 0.05 * self.assets_v:
+                    vals["interest_cover"] = float(cap)       # next to no debt, no interest line
+        vals["div_years"] = dividend_years(self.dps, self.asof.year - 1)
 
-    if fy_items:
-        notes.append(f"cash flow ({', '.join(sorted(fy_items))}) from the fiscal year ending "
-                     f"{max(fy_items.values()):%d %b %Y}: no 12-month figure within {ttm_age} days")
-    rank = {}
-    for m in ALL_METRICS:
-        v = nd_rank if m == "nd_ebitda" else vals.get(m)
-        rank[m] = None if v is None else (-v if m in LOWER_BETTER else v)
-    ends = [x.end for x in (rev, ebit, cfo, ni) if x is not None]
-    return {"values": vals, "rank": rank, "notes": notes,
-            "period_end": max(ends).date().isoformat() if ends else None,
-            "basis": next((x.basis for x in (rev, ni) if x is not None), None)}
+    def value(self) -> None:
+        vals = self.vals
+        if self.mcap is None or self.mcap <= 0:
+            if self.mcap is None:
+                self.notes.append("no market value (price, shares or exchange rate missing): value metrics left out")
+        else:
+            vals["shareholder_yield"] = self.check("shareholder_yield", _shy(self.flow, self.mcap))
+            if self.financial:
+                if self.equity_v is not None and self.equity_v > 0:
+                    vals["bp"] = self.equity_v / self.mcap
+                    vals["pb"] = self.mcap / self.equity_v
+                if self.ni_v is not None:
+                    vals["ep"] = self.ni_v / self.mcap
+                    vals["pe"] = self.mcap / self.ni_v if self.ni_v > 0 else None
+                    vals["ep_vs_history"] = _own_history(self.facts, "net_income", None, vals["ep"], self.price_on,
+                                                         self.asof, self.cfg, self.known_by)
+            else:
+                if self.fcf is not None:
+                    vals["fcf_yield"] = self.check("fcf_yield", self.fcf / self.mcap)
+                if self.ebit_v is not None and self.debt is not None and self.cash_v is not None:
+                    ev = self.mcap + self.debt - self.cash_v + self.other
+                    if ev > 0:
+                        vals["ebit_ev"] = self.check("ebit_ev", self.ebit_v / ev)
+                        vals["ev_ebit"] = ev / self.ebit_v if self.ebit_v > 0 else None
+
+                        if vals["ebit_ev"] is not None:
+                            vals["ey_vs_history"] = _own_history(self.facts, "operating_income", True, vals["ebit_ev"],
+                                                                 self.price_on, self.asof, self.cfg, self.known_by)
+                    else:
+                        self.notes.append("enterprise value ≤ 0 (more cash than market value and debt): EBIT/EV left out")
 
 
 DEBT = ("debt_current", "debt_noncurrent")
