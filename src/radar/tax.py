@@ -156,8 +156,8 @@ def _account_pool(c: _Ctx, p: dict, year: int, openings: list[dict]) -> tuple[di
         anchor = _opening(openings, y, (pool,), portfolio_id=p["id"])
         if anchor is not None:
             carried = anchor[pool]                   # the årsopgørelse wins over the chain
-        if first_year is None or y < first_year:
-            notes.append(f"no trade in {y}: what is carried into {y} is counted as entered, the values as 0")
+            if first_year is None or y < first_year:
+                notes.append(f"no trade in {y}: what is carried into {y} is the amount you entered, the values are 0")
         start, end = pd.Timestamp(y - 1, 12, 31), _year_end(y, c.last)
         v0, v1 = (_at(b.value, start), _at(b.value, end)) if b is not None else (0.0, 0.0)
         if b is not None:
@@ -407,8 +407,8 @@ def _person_year(c: _Ctx, person: dict, fm: list[dict], year: int, openings: lis
         anchor = _opening(openings, y, ("listed_loss", "negative_share_income"), tax_person_id=person["id"])
         if anchor is not None:                       # the årsopgørelse wins over the chain
             listed, negative = anchor["listed_loss"], anchor["negative_share_income"]
-        if not (firsts and y >= min(firsts)):
-            notes.append(f"no trade in {y}: what is carried into {y} is counted as entered")
+            if not firsts or y < min(firsts):
+                notes.append(f"no trade in {y}: what is carried into {y} is the amount you entered")
         sales = realised.get(y, [])
         divs = _dividends(c, fm, y)
         unpaid = _missing_dividends(c, fm, y) if y == year else []

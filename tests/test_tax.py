@@ -244,6 +244,28 @@ def test_an_opening_from_before_the_first_ask_trade_counts(market):
     assert any(f"no trade in {PREV}" in n for n in empty["notes"])
 
 
+def test_only_a_year_with_an_entered_amount_says_so(market):
+    """The note about a year without a trade is for the year the amount was entered for: not for the years it is
+    carried through, and not when nothing was entered."""
+    fm, ask = pid("frie midler"), pid("ASK")
+
+    def no_trade() -> tuple[list[str], list[str]]:
+        r = tax.year_report(market, YEAR)
+        acc = next(a for a in r["accounts"] if a["id"] == ask)
+        return ([n for n in r["persons"][0]["notes"] if n.startswith("no trade in")],
+                [n for n in acc["notes"] if n.startswith("no trade in")])
+
+    assert no_trade() == ([], [])                    # no trades, nothing entered
+    buy(fm, "S2", day(YEAR, 5), 10, market)
+    buy(ask, "S2", day(YEAR, 5), 10, market)
+    assert no_trade() == ([], [])
+    me = userstore.tax_persons()[0]["id"]
+    userstore.add_tax_opening({"year": PREV - 1, "pool": "listed_loss", "tax_person_id": me, "amount": 500})
+    userstore.add_tax_opening({"year": PREV - 1, "pool": "ask_negative_tax", "portfolio_id": ask, "amount": 500})
+    for notes in no_trade():
+        assert len(notes) == 1 and notes[0].startswith(f"no trade in {PREV - 1}:")
+
+
 def test_a_dividend_the_prices_show_but_nobody_booked(market):
     fm = pid("frie midler")
     ex = day(YEAR, 20)
