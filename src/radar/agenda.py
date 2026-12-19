@@ -13,13 +13,15 @@ data's as-of date (the benchmark's last close), so the same data gives the same 
 a selection of portfolios; `cached` keeps its result until one of them changes. Analysis, not advice."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from . import mine, notebook, propose, rulecheck, userstore
-from .config import settings, typed
+from . import mine, notebook, paths, propose, rulecheck, userstore
+from .config import settings, typed, write_atomic
 from .config_schema import Calendar
 from .portfolios import exposure
 from .portfolios.prices import Prices
@@ -315,6 +317,75 @@ def next_earnings_map(view: dict) -> dict[str, dict]:
     """symbol -> the earnings item of a built calendar, for flags elsewhere (the holdings table), so they never
     disagree with the calendar."""
     return {i["symbol"]: i for i in view["items"] if i["kind"] == "earnings"}
+
+
+# ---------------- RFC 5545 export ----------------
+
+ICS_KINDS = {"earnings": "Earnings", "ex_dividend": "Ex-dividend", "review": "Review",
+             "time_stop": "Time stop", "rule_wait": "Rule wait"}
+
+
+def _ics_escape(text: str) -> str:
+    return (text.replace("\\", "\\\\").replace("\r\n", "\\n").replace("\r", "\\n").replace("\n", "\\n")
+            .replace(";", "\\;").replace(",", "\\,"))
+
+
+def _ics_fold(line: str) -> list[str]:
+    """Fold at character boundaries to at most 75 UTF-8 octets, including each continuation's leading space."""
+    out, current, size = [], "", 0
+    for char in line:
+        width = len(char.encode("utf-8"))
+        if current and size + width > 75:
+            out.append(current)
+            current, size = " ", 1
+        current += char
+        size += width
+    out.append(current)
+    return out
+
+
+def _ics_summary(view: dict, item: dict) -> str:
+    portfolios = ", ".join(view.get("selection", {}).get("names") or [])
+    subject = item.get("symbol") or portfolios or item.get("name") or "Market Radar"
+    title = f"{ICS_KINDS[item['kind']]}: {subject}"
+    if item.get("name") and item["name"] != subject:
+        title += f" — {item['name']}"
+    return title
+
+
+def ics(view: dict, now: datetime | None = None) -> bytes:
+    """The selected items as an RFC 5545 calendar. All-day DTEND values are exclusive, so a range includes its last
+    day. UUIDs derived from the item ids keep their UIDs stable when the file is exported and imported again."""
+    stamp = now or datetime.now(UTC)
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=UTC)
+    stamped = stamp.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Market Radar//Calendar//EN", "CALSCALE:GREGORIAN",
+             "METHOD:PUBLISH"]
+    for item in view["items"]:
+        start = date.fromisoformat(item["date"])
+        end = date.fromisoformat(item["date_end"]) if item.get("date_end") else start
+        uid = uuid.uuid5(uuid.NAMESPACE_URL, f"market-radar:calendar:{item['id']}")
+        description = "\n".join(reason["text"] for reason in item["reasons"])
+        lines += ["BEGIN:VEVENT", f"UID:{uid}@market-radar.invalid", f"DTSTAMP:{stamped}",
+                  f"DTSTART;VALUE=DATE:{start:%Y%m%d}", f"DTEND;VALUE=DATE:{end + timedelta(days=1):%Y%m%d}",
+                  f"SUMMARY:{_ics_escape(_ics_summary(view, item))}", f"DESCRIPTION:{_ics_escape(description)}",
+                  "END:VEVENT"]
+    lines.append("END:VCALENDAR")
+    physical = [part for line in lines for part in _ics_fold(line)]
+    return ("\r\n".join(physical) + "\r\n").encode("utf-8")
+
+
+def write_ics(view: dict, out: Path | None = None) -> Path:
+    """Write the private calendar export to `exports/calendar.ics`, or to `out` when called by another interface."""
+    out = out or (paths.HOME / "exports").now() / "calendar.ics"
+    payload = ics(view)
+
+    def write(tmp: Path) -> None:
+        tmp.write_bytes(payload)
+
+    write_atomic(out, write)
+    return out
 
 
 # ---------------- gathering the inputs (I/O) ----------------

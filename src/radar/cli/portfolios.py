@@ -293,6 +293,7 @@ def calendar(names: list[str] = typer.Argument(None, help="Portfolio names (defa
              tag: list[str] = typer.Option(None, "--tag", help="Portfolios carrying this tag (repeatable)"),
              scope: str = typer.Option(None, "--scope", help="real | virtual | all, when no name or tag is given"),
              days: int = typer.Option(None, "--days", min=1, max=366, help="Window in days (default calendar.days)"),
+             as_ics: bool = typer.Option(False, "--ics", help="Write an RFC 5545 calendar to exports/calendar.ics"),
              as_json: bool = typer.Option(False, "--json", help="The AgendaView as JSON (for the skills)")):
     """The calendar: earnings and ex-dividend dates of what you hold and watch, your journal reviews, the
     proposals' time stops and the ends of trading-rule waiting periods, each with why it is highlighted. Market
@@ -312,6 +313,13 @@ def calendar(names: list[str] = typer.Argument(None, help="Portfolio names (defa
     ids = (portfolio_ids(names, tag) if (names or tag) else
            userstore.portfolio_ids(scope) if scope else userstore.portfolio_ids())
     v = agenda.collect(Market.load(), d, ids, scope, days)
+    if as_ics:
+        f = agenda.write_ics(v)
+        typer.echo(f"Wrote {f}.", err=as_json)
+        typer.echo("Warning: this file contains your holdings, watchlist and private calendar entries. A calendar "
+                   "application may copy it to a cloud service.", err=True)
+        if not as_json:
+            return
     if as_json:
         typer.echo(to_json(v, indent=1))
         return

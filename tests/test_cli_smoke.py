@@ -199,6 +199,41 @@ def test_cli_calendar(built):
         assert next(v for v in checked["verdicts"] if v["rule_id"] == rule)["status"] == status
 
 
+def test_cli_calendar_ics(built):
+    """--ics alone writes the selected real items, with stable UIDs and a private-data warning."""
+    from datetime import timedelta
+
+    world.calendar_reads(IDX[-1])
+    target = built / "exports" / "calendar.ics"
+    run("calendar", "--days", "20")
+    run_json("calendar", "--days", "20", "--json")
+    assert not target.exists()
+
+    out = run("calendar", "--days", "3", "--ics")
+    assert str(target) in out
+    assert "holdings" in out.lower() and "cloud" in out.lower()
+    raw = target.read_bytes()
+    text = raw.decode("utf-8")
+    start = IDX[-1].date()
+    assert "SUMMARY:Earnings: S1" in text and "SUMMARY:Earnings: E2" not in text
+    assert f"DTSTART;VALUE=DATE:{start + timedelta(days=3):%Y%m%d}" in text
+    assert f"DTEND;VALUE=DATE:{start + timedelta(days=4):%Y%m%d}" in text
+    uids = sorted(line for line in text.split("\r\n") if line.startswith("UID:"))
+    run("calendar", "--days", "3", "--ics")
+    repeated = target.read_bytes().decode("utf-8")
+    assert uids == sorted(line for line in repeated.split("\r\n") if line.startswith("UID:"))
+
+    default_name = next(p["name"] for p in userstore.portfolios() if p["is_default"])
+    run("calendar", default_name, "--days", "20", "--ics")
+    text = target.read_bytes().decode("utf-8")
+    assert "SUMMARY:Earnings: S1" in text and "SUMMARY:Earnings: E2" in text
+    assert f"DTSTART;VALUE=DATE:{start + timedelta(days=10):%Y%m%d}" in text
+    assert f"DTEND;VALUE=DATE:{start + timedelta(days=15):%Y%m%d}" in text
+    run("calendar", "--tag", "no-such-tag", "--days", "20", "--ics")
+    text = target.read_bytes().decode("utf-8")
+    assert "SUMMARY:Earnings: S1" not in text and "SUMMARY:Earnings: E2" in text
+
+
 def test_cli_xray(built):
     """radar xray prints its tables, --json the XrayView; names, tags and scopes resolve as radar performance's."""
     from radar import api_models
