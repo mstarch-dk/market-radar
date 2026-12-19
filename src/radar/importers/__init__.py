@@ -363,20 +363,31 @@ def normalize(df: pd.DataFrame, mapping: dict[str, str], preset: str | None = No
 
 def _cash_row(r, i, get, kind, ident, sym, isin, name, num, p) -> dict:
     """A deposit, withdrawal, dividend or interest row: an amount in DKK (other currencies are skipped: convert
-    them first). A dividend keeps its instrument so it can be matched to a symbol. `num(field)` reads a number."""
+    them first). A dividend keeps its instrument so it can be matched to a symbol. `num(field)` reads a number.
+
+    Amounts are stored positive: the type says the direction. A withdrawal may be written with a minus. Elsewhere a
+    minus says that the money moved the other way (interest paid, a dividend taken back), so the row is skipped with
+    the reason: without the sign it would be stored as income."""
     amount = num("cash_amount")
     ccy = (get(r, "currency") or "DKK").strip().upper()
+    # what to enter instead; a withdrawal is your own money moved out, so it would leave a cost out of the return
+    other_way = {"DEPOSIT": "withdrawal", "DIVIDEND": "fee", "INTEREST": "fee"}.get(kind)
+    wrong_sign = amount is not None and amount < 0 and other_way is not None
     row = {"row": int(i) + 2, "ident": ident if kind == "DIVIDEND" else "", "symbol_in": sym or None,
            "isin": isin if ISIN_RE.match(isin) else None, "name": name or None,
            "date": parse_date(get(r, "date"), p.get("date_formats"), p.get("dayfirst", True)), "type": kind,
-           "quantity": None, "price": None, "fee": 0.0, "currency": "DKK", "amount": abs(amount) if amount else None,
+           "quantity": None, "price": None, "fee": 0.0, "currency": "DKK",
+           "amount": abs(amount) if amount and not wrong_sign else None,
            "portfolio": get(r, "account").strip() or None, "ext_ref": get(r, "ext_ref") or None, "skip": None}
-    wh = num("withholding_tax") if kind == "DIVIDEND" else None
+    wh = num("withholding_tax") if kind == "DIVIDEND" and not wrong_sign else None
     if wh is not None:                             # not mapped or empty: not known (None), never 0
         row["withholding_tax"] = abs(wh)
     if row["date"] is None:
         row["skip"] = f"unreadable date ({get(r, 'date')!r})"
-    elif not row["amount"]:
+    elif wrong_sign and ccy == "DKK":
+        row["skip"] = (f"a negative {kind.lower()} ({amount:.2f} DKK): the money went the other way. "
+                       f"Enter it yourself as a {other_way} of {-amount:.2f} DKK.")
+    elif not amount:
         row["skip"] = f"a {kind.lower()} without a cash amount (map the cash amount column)"
     elif ccy != "DKK":
         row["skip"] = f"a {kind.lower()} in {ccy}: only DKK cash rows are imported"

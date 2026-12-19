@@ -131,6 +131,8 @@ Hver række vises med sin status: *new*, *already stored* (springes over), *skip
 
 Rækkerne vises i filens rækkefølge, men kontrollen af, om et salg er dækket, følger handelsdatoerne. Et køb og et salg samme dag kan derfor stå i vilkårlig rækkefølge i filen; et senere køb dækker ikke et tidligere salg.
 
+Renter, udbytte og indbetalinger med minus foran beløbet springes over, fordi pengene gik den anden vej. Skriv betalte renter og tilbageført udbytte ind som *Fee* og en negativ indbetaling som *Withdrawal*. Brug ikke *Withdrawal* til renter: en udbetaling er dine egne penge, så renten ville ikke tælle med i afkastet.
+
 En Yahoo-eksport er et øjebliksbillede af hele porteføljen og erstatter derfor din forrige Yahoo-import i samme portefølje. Andre importer lægger rækker til og springer dem over, der allerede findes.
 
 ### Fortryd en import
