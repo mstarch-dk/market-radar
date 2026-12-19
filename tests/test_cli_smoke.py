@@ -352,5 +352,11 @@ def test_cli_rules_reads_amounts_like_propose(built, text):
 def test_cli_rules_preserves_sale_fractions_and_rejects_bad_amounts(built):
     action = run_json("rules", "check", "sell", "S1", "0.25", "--json")["action"]
     assert action["fraction"] == 0.25
+    for text, fraction in (("0.125", 0.125), ("0,125", 0.125), ("0.333", 0.333), ("1", 1.0)):
+        action = run_json("rules", "check", "sell", "S1", text, "--json")["action"]
+        assert action["fraction"] == fraction, text
+    for text in ("1.000", "1k"):
+        action = run_json("rules", "check", "sell", "S1", text, "--json")["action"]
+        assert action["fraction"] is None and action["amount_dkk"] == 1_000, text
     out = run("rules", "check", "buy", "S4", "abc", code=2)
     assert "not an amount: abc" in out and "Traceback" not in out

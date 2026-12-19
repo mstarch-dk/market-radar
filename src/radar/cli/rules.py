@@ -1,5 +1,6 @@
 """`radar rules …`: your trading rules, and whether an action breaks them (a mirror, never a gate)."""
 import json
+import re
 from pathlib import Path
 
 import typer
@@ -58,6 +59,9 @@ def _print_rows(rows: list[dict]) -> None:
             typer.echo(f"          → {v['comply']}")
 
 
+_FRACTION = re.compile(r"0?[.,]\d+|1([.,]0{1,2})?")      # 0.25, .25, 0,125, 1; but 1.000 is an amount
+
+
 @rules_app.command("check")
 def check(side: str = typer.Argument(..., help="buy or sell"),
           ticker: str = typer.Argument(..., help="Yahoo symbol, e.g. NOVO-B.CO"),
@@ -86,12 +90,10 @@ def check(side: str = typer.Argument(..., help="buy or sell"),
             action["fraction"] = 1.0 if a == "all" else 0.5
         elif a.endswith("sh"):
             action["quantity"] = float(a[:-2])
+        elif side.lower() == "sell" and _FRACTION.fullmatch(a) and float(a.replace(",", ".")) > 0:
+            action["fraction"] = float(a.replace(",", "."))     # first: as an amount, 0.125 is 125
         else:
-            parsed = parse_amount(a)
-            if side.lower() == "sell" and parsed <= 1:
-                action["fraction"] = parsed
-            else:
-                action["amount_dkk"] = parsed
+            action["amount_dkk"] = parse_amount(a)
     except ValueError as e:
         raise typer.BadParameter(str(e)) from None
     try:
