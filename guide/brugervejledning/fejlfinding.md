@@ -88,7 +88,7 @@ Kun det seneste års ark tæller. Mangler filen, viser kolonnen "?" i stedet for
 | *Yahoo search failed: choose by hand* | Yahoos symbolsøgning svarede ikke, så der er ingen forslag (det er ikke det samme som *not found*). Skriv symbolet med *other…*, eller prøv igen senere; fejlen står på siden *Operations* |
 | *No Yahoo price data for …* | Symbolet findes ikke hos Yahoo. Ret det |
 | Advarsel om kurs omkring 100 gange lukkekursen | Typisk pence mod pund (GBp/GBP) på London-børsen. Ret kursen, eller bekræft hvis den er rigtig |
-| *This would sell more than was held* | Et salg uden tilsvarende køb i samme portefølje. Importér købet først, eller tjek portefølje og antal |
+| *This would sell more than was held* | Et salg uden tilsvarende køb på eller før salgsdatoen i samme portefølje. Tjek dato, portefølje og antal, eller tilføj det manglende køb |
 | *skipped: not a buy or sell* | Rækken er hverken køb eller salg (fx en overførsel). Kontantrækker kræver, at kolonnen *Cash amount (DKK)* er valgt |
 | Rækker er *already stored* | De findes allerede; de springes over |
 | Importen var forkert | Fortryd den under *Past imports* med *Undo* |
