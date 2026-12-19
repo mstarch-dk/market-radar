@@ -464,6 +464,10 @@ def test_a5_uses_the_go_to_ucits_etf_of_the_latest_sector_record(market, ask):
     assert mapped and all(a5["map"][t] == "THEME1" for t in mapped) and a5["ucits"] == ["THEME1"]
     assert "THEME1" in a5["values"]
 
+    market.closes["THEME1"] = np.nan                                               # a go-to ETF without prices isn't used
+    a5 = propose.evaluate(market, doc, offline=True)["alternatives"]["A5"]
+    assert a5["map"] == before and a5["ucits"] == [] and "THEME1" not in a5["values"]
+
 
 def test_alternatives_with_a_holding_too_young_for_the_covariance(market, ask):
     """A held stock with prices but fewer weeks than the covariance needs is fetched once, not twice: topping it up
@@ -602,6 +606,99 @@ def test_kv_picks_outside_the_us_are_flagged_untested(market, ask):
     ev = propose.evaluate(market, d, offline=True, light=True)
     assert ev["untested_kv"] == sorted(t for t in tickers if region[t] != "us")
     assert ev["untested_kv"] and any("never tested K+V" in n for n in ev["notes"])   # the fixture's pick is European
+
+
+# ---------------- evaluation edge cases ----------------
+
+def test_acwi_alternative_without_an_fx_rate_charges_flat_fees_only(market, ask, monkeypatch):
+    c = _pc()
+    original_rate = Prices.rate
+
+    def rate_without_filler(self, t, day=None):
+        return None if t == c.etf_filler.ticker else original_rate(self, t, day)
+
+    monkeypatch.setattr(Prices, "rate", rate_without_filler)
+    ev = propose.evaluate(market, _draft(market, ask)["draft_picks"], offline=True)
+    a0 = ev["alternatives"]["A0"]
+    assert a0["cost_pct"] == pytest.approx(0.002)
+    assert a0["drift_net"] == pytest.approx(-0.002)
+
+
+def test_evaluation_rejects_a_nonpositive_amount_and_an_untracked_pick(market, ask):
+    with pytest.raises(ValueError, match="positive meta.amount"):
+        propose.evaluate(market, _picks(amount=0), offline=True, light=True)
+
+    doc = _picks()
+    doc["picks"][0]["ticker"] = "NOT-TRACKED"
+    with pytest.raises(ValueError, match="NOT-TRACKED: no prices"):
+        propose.evaluate(market, doc, offline=True, light=True)
+
+
+def test_plain_account_evaluation_includes_filler_and_marks_empty_top_up(market, ask, monkeypatch):
+    userstore.save_portfolio({"name": "Plain", "mode": "real", "kind": "frie_midler"})
+    doc = _draft(market, ask)["draft_picks"]
+    doc["meta"]["portfolio"] = "Plain"
+    with paths.TRANSACTIONS_FILE.open("a", encoding="utf-8") as f:     # the legacy CSV is shared by portfolios
+        f.write(f"S1,{IDX[-1].date()},SELL,10,{market.closes['S1'].iloc[-1]}\n")
+    assert propose.values_of(propose.context(market, "Plain", offline=True).holdings) == {}
+    with_settings(monkeypatch, base=market.cfg, propose={"etf_filler": {"min_dkk": 0}})
+
+    ev = propose.evaluate(market, doc, offline=True)
+    fl = ev["filler"]
+    assert fl is not None and fl["value_dkk"] > 0
+    assert ev["exposure"]["basket"]["total_dkk"] == pytest.approx(ev["size"]["invested_dkk"] + fl["value_dkk"])
+    assert ev["ask"] is None and all(c["check"] != "aktiesparekonto" for c in ev["constraints"])
+    assert ev["alternatives"]["A4"] == {"label": "Top up current holdings pro rata", "tests": "no new names",
+                                       "note": "nothing held to top up"}
+
+
+def _random_scored() -> pd.DataFrame:
+    return pd.DataFrame({"sector": ["Technology", "Healthcare", "Energy", "Industrials"],
+                         "region": "us", "currency": "USD", "composite": [4.0, 3.0, 2.0, 1.0]},
+                        index=["S1", "S2", "S3", "S4"])
+
+
+def test_random_baskets_with_too_few_names_are_not_calculated(market, ask):
+    scored = _random_scored()
+    pr = Prices(market)
+    R = pr.weekly(["S1", "ACWI"], 60)
+    ctx = propose.context(market, "ASK", offline=True)
+    out = propose.randoms(scored.iloc[:1], ["S1"], 10_000, 1, ctx, R, {}, _pc())
+    assert out == {"label": "Random baskets", "note": "too few names with a return history in the pool"}
+
+
+def test_random_baskets_that_break_caps_report_zero_usable_draws(market, ask):
+    scored = _random_scored()
+    scored["sector"] = "Technology"                                      # at most one name can be selected
+    names = list(scored.index)
+    R = Prices(market).weekly(names + ["ACWI"], 60)
+    ctx = propose.context(market, "ASK", offline=True)
+    c = _pc(caps={"sector": 9, "region": 9, "currency": 9}, max_corr=1.0, max_per_sector=1)
+    out = propose.randoms(scored, names[:2], 20_000, 2, ctx, R, {}, c, draws=3)
+    assert out["draws"] == 0 and out["seed"] == c.bootstrap.seed
+    assert {"vol_ann", "te_ann", "div_ratio"}.isdisjoint(out)
+
+
+def test_random_baskets_without_benchmark_returns_have_no_risk_statistics(market, ask):
+    scored = _random_scored()
+    names = list(scored.index)
+    R = Prices(market).weekly(names, 60)                                 # the pool has returns, but ACWI does not
+    ctx = propose.context(market, "ASK", offline=True)
+    c = _pc(caps={"sector": 9, "region": 9, "currency": 9}, max_corr=1.0, max_per_sector=9)
+    out = propose.randoms(scored, names[:2], 20_000, 2, ctx, R, {}, c, draws=3)
+    assert out["draws"] == 0
+    assert {"vol_ann", "te_ann", "div_ratio"}.isdisjoint(out)
+
+
+def test_random_baskets_do_not_compare_when_proposal_risk_is_unknown(market, ask):
+    scored = _random_scored()
+    names = list(scored.index)
+    R = Prices(market).weekly(names + ["ACWI"], 60)
+    ctx = propose.context(market, "ASK", offline=True)
+    c = _pc(caps={"sector": 9, "region": 9, "currency": 9}, max_corr=1.0, max_per_sector=9)
+    out = propose.randoms(scored, ["UNKNOWN1", "UNKNOWN2"], 20_000, 2, ctx, R, {}, c, draws=3)
+    assert out["draws"] == 3                                           # the random baskets themselves were calculated
+    assert {"vol_ann", "te_ann", "div_ratio"}.isdisjoint(out)           # no percentile without the proposal's risk
 
 
 # ---------------- the frozen picks file's contract ----------------
