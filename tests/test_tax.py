@@ -283,6 +283,33 @@ def test_a_dividend_the_prices_show_but_nobody_booked(market):
     assert me["bases"]["dividends"] == pytest.approx(25.0) and not any("ex-dividend" in n for n in me["notes"])
 
 
+def test_a_dividend_booked_in_one_account_does_not_hide_another(market):
+    a = userstore.save_portfolio({"name": "Depot A", "kind": "frie_midler"})
+    b = userstore.save_portfolio({"name": "Depot B", "kind": "frie_midler"})
+    ex = day(YEAR, 20)
+    raw = market.closes.copy()
+    raw.loc[raw.index < ex, "S2"] = raw.loc[raw.index < ex, "S2"] / 0.98
+    market._raw = raw
+    buy(a, "S2", day(PREV, 5), 10, market)
+    buy(b, "S2", day(PREV, 5), 100, market)
+    userstore.add_tx({"symbol": "S2", "date": (ex + pd.Timedelta(days=3)).date().isoformat(), "type": "DIVIDEND",
+                      "amount": 25.0, "portfolio_id": a})
+
+    r = tax.year_report(market, YEAR)
+    me = next(p for p in r["persons"] if p["name"] == "Me")
+    assert me["bases"]["dividends"] is None and not me["complete"]
+    assert me["bound"]["kind"] == "at_least"
+    (act,) = [a for a in r["actions"] if a["kind"] == "dividend_unbooked"]
+    assert act["portfolio_id"] == b and act["quantity"] == 100
+    assert "S2 in Depot B" in act["message"]
+
+    userstore.add_tx({"symbol": "S2", "date": (ex + pd.Timedelta(days=3)).date().isoformat(), "type": "DIVIDEND",
+                      "amount": 250.0, "portfolio_id": b})
+    after = next(p for p in tax.year_report(market, YEAR)["persons"] if p["name"] == "Me")
+    assert after["bound"]["kind"] == "exact" and after["complete"]
+    assert after["bases"]["dividends"] == pytest.approx(275.0)
+
+
 def test_the_payment_window_matches_the_guide():
     assert tax.PAY_DAYS == 45            # quoted as "45 dage" in guide/brugervejledning/skat.md
 
