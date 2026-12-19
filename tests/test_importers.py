@@ -164,6 +164,36 @@ def test_a_later_buy_does_not_cover_an_earlier_sale(client):
     assert r.status_code == 422
 
 
+def _stored(client, *trades: tuple) -> list[tuple]:
+    """Import these rows (day, type, quantity, price) of S4 and return what is stored, with the average price."""
+    body = ("Date;Type;Symbol;Quantity;Price\n" + "\n".join(
+        f"{day.isoformat()};{kind};S4;{quantity};{price:.2f}" for day, kind, quantity, price in trades) + "\n").encode()
+    r = client.post("/api/portfolio/import/commit", content=body, params={"filename": "day.csv", "confirm": "true"})
+    assert r.status_code == 200, r.text
+    position = next(p for p in client.get("/api/portfolio/positions").json()["total"] if p["symbol"] == "S4")
+    return [(t["type"], t["quantity"]) for t in userstore.transactions(symbol="S4")] + [round(position["avg_price"], 2)]
+
+
+# the day's trades in the order they were made, on top of 10 shares bought earlier
+@pytest.mark.parametrize("day, average", [
+    ([("SELL", 10), ("BUY", 5)], P2),                                   # sold all, bought again: a new position
+    ([("BUY", 10), ("SELL", 5)], (round(P1, 2) + round(P2, 2)) / 2),    # bought more, then sold some
+    ([("BUY", 5), ("SELL", 15), ("BUY", 2)], P2),
+], ids=["rebuy", "buy-then-sell", "twice"])
+@pytest.mark.parametrize("newest_first", [False, True], ids=["oldest-first", "newest-first"])
+def test_a_days_trades_are_stored_in_the_order_they_were_made(client, day, average, newest_first):
+    trades = [(D1, "BUY", 10, P1)] + [(D2, kind, quantity, P2) for kind, quantity in day]
+    *stored, avg_price = _stored(client, *(reversed(trades) if newest_first else trades))
+    assert stored == [("BUY", 10), *day]
+    assert avg_price == pytest.approx(average, abs=0.011)
+
+
+def test_a_new_export_that_repeats_stored_trades_can_hold_a_sale_before_its_purchase(client):
+    _stored(client, (D1, "BUY", 10, P1))
+    *stored, _ = _stored(client, (D2, "SELL", 12, P2), (D2, "BUY", 5, P2), (D1, "BUY", 10, P1))
+    assert stored == [("BUY", 10), ("BUY", 5), ("SELL", 12)]
+
+
 def test_mapping_can_be_overridden(client):
     body = f"When,What,Sym,N,Px\n{D1.isoformat()},buy,S4,3,{P1:.2f}\n".encode()
     pv = _preview(client, body)
