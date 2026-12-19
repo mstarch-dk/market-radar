@@ -233,6 +233,31 @@ def test_compare_rebases_every_line_at_the_common_start(client, market):
         10 * c1(END) * FX + 10 * c2(END) * FX)
 
 
+def test_tag_comparison_follows_tag_edits(client, market):
+    a = _portfolio("A", [_cash("DEPOSIT", 50, 10 * c1(50) * FX), _buy("S1", 50, 10, c1(50))], ["g"])
+    b = _portfolio("B", [_cash("DEPOSIT", 100, 10 * c2(100) * FX), _buy("S2", 100, 10, c2(100))])
+
+    def tag_row():
+        response = client.get("/api/portfolios/compare", params={"tag": "g"})
+        assert response.status_code == 200
+        Comparison.model_validate(response.json())
+        return response.json()["rows"][0]
+
+    value_a, value_b = 10 * c1(END) * FX, 10 * c2(END) * FX
+    assert tag_row()["members"] == ["A"]
+    assert tag_row()["stats"]["value_dkk"] == pytest.approx(value_a)
+
+    assert client.put(f"/api/portfolios/{b}/tags", json={"tags": ["g"]}).status_code == 200
+    added = tag_row()
+    assert added["members"] == ["A", "B"]
+    assert added["stats"]["value_dkk"] == pytest.approx(value_a + value_b)
+
+    assert client.put(f"/api/portfolios/{a}/tags", json={"tags": []}).status_code == 200
+    removed = tag_row()
+    assert removed["members"] == ["B"]
+    assert removed["stats"]["value_dkk"] == pytest.approx(value_b)
+
+
 def test_the_performance_endpoint(client):
     a = _portfolio("A", [_cash("DEPOSIT", 50, 10 * c1(50) * FX), _buy("S1", 50, 10, c1(50))])
     res = client.get(f"/api/portfolios/{a}/performance").json()
