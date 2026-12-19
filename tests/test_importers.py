@@ -62,6 +62,44 @@ def test_number_date_and_symbol_helpers():
     assert importers.saxo_to_yahoo("ABC:nowhere") is None
 
 
+def _date_csv(*dates: str) -> bytes:
+    rows = ["Date;Type;Symbol;Quantity;Price", *[f"{d};BUY;S4;1;100" for d in dates]]
+    return "\n".join(rows).encode()
+
+
+def _date_rows(*dates: str) -> list[dict]:
+    df = importers.read_table(_date_csv(*dates))
+    rows, _ = importers.normalize(df, importers.map_columns(list(df.columns), importers.GENERIC))
+    return rows
+
+
+def test_a_date_that_shows_month_first_sets_the_order_for_the_whole_column(client):
+    pv = _preview(client, _date_csv("03/14/2025", "03/04/2025"))
+    assert [r["date"] for r in pv["rows"]] == ["2025-03-14", "2025-03-04"]
+
+
+def test_a_date_column_without_order_evidence_still_uses_day_first():
+    rows = _date_rows("03/04/2025", "04/05/2025")
+    assert [r["date"] for r in rows] == ["2025-04-03", "2025-05-04"]
+
+
+def test_year_first_dates_keep_their_order_in_a_day_first_column():
+    rows = _date_rows("14/03/2025", "2025/04/03", "2025.05.04")
+    assert [r["date"] for r in rows] == ["2025-03-14", "2025-04-03", "2025-05-04"]
+
+
+def test_contradictory_date_orders_are_errors_in_the_preview(client):
+    body = _date_csv("03/14/2025", "14/03/2025")
+    pv = _preview(client, body)
+    assert pv["counts"]["errors"] == 2
+    for row in pv["rows"]:
+        assert row["date"] is None
+        assert any(i["level"] == "error" and i["field"] == "date" and "order" in i["message"]
+                   for i in row["issues"])
+    r = client.post("/api/portfolio/import/commit", content=body, params={"filename": "x.csv"})
+    assert r.status_code == 422
+
+
 def test_generic_file_preview_writes_nothing(client):
     pv = _preview(client, generic_csv())
     assert pv["preset"] is None and pv["mapping"]["quantity"] == "Antal" and pv["mapping"]["price"] == "Kurs"
