@@ -50,9 +50,9 @@ En række for hvert papir og hver konto med frie midler, sorteret med det, der k
 - ***Taxed***: *taxed when sold* (realisationsbeskattet: en aktie eller en dansk udloddende fond), *taxed every year* (lagerbeskattet fond) eller *unknown*.
 - ***Realised***: årets gevinst eller tab ved salg efter gennemsnitsmetoden og antal salg. Klik på rækken for at se hvert salg med provenu og anskaffelsessum.
 - ***Lager***: årets lagergevinst for en fond.
-- ***Dividends***: bogført udbytte, og hvor mange der mangler.
+- ***Dividends***: det bogførte beløb, der er sat ind på kontoen, og hvor mange udbytter der mangler.
 - ***Held***, ***Cost***, ***Value*** og ***Unrealised***: for en aktie, du stadig ejer, antal, gennemsnitlig anskaffelsessum, værdi og den urealiserede gevinst. Den beskattes først, når du sælger, og er derfor ikke med i årets skat.
-- ***Counts this year***: det, papiret lægger til årets grundlag. Summen er udgangspunktet for trappen ovenfor.
+- ***Counts this year***: det, papiret lægger til årets grundlag, med udbytte før den tilbageholdte skat. Summen er udgangspunktet for trappen ovenfor og stemmer med årets beløb, også når *Dividends* viser det krediterede beløb.
 
 ### Sammenlign med din mægler
 

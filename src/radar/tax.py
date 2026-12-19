@@ -367,7 +367,8 @@ def _positions(c: _Ctx, fm: list[dict], year: int, sales: list[dict], lager: lis
         realised = None if any(g is None for g in gains) else sum(g for g in gains if g is not None)
         lg = next((x["gain"] for x in lager if x["portfolio_id"] == pid and x["symbol"] == sym), None)
         is_lager = k in LAGER_CLASSES
-        dv = sum(d["amount"] for d in divs if d["portfolio_id"] == pid and d["symbol"] == sym)
+        my_divs = [d for d in divs if d["portfolio_id"] == pid and d["symbol"] == sym]
+        dv = sum(d["amount"] for d in my_divs)
         miss = sum(1 for u in unpaid if u["portfolio_id"] == pid and u["symbol"] == sym)
         q = max(0.0, held.get((pid, sym), 0.0))
         rep = reps.get(sym)
@@ -379,7 +380,7 @@ def _positions(c: _Ctx, fm: list[dict], year: int, sales: list[dict], lager: lis
         unreal = (value - basis) if (not is_lager and k != taxinputs.UNKNOWN and q > 1e-9
                                      and value is not None and basis is not None) else None
         gain = (lg or 0.0) if is_lager and lg is not None or is_lager and q <= 1e-9 else None if is_lager else realised
-        contrib = None if k == taxinputs.UNKNOWN or gain is None else gain + dv
+        contrib = None if k == taxinputs.UNKNOWN or gain is None else gain + sum(_before_tax(d) for d in my_divs)
         out.append({"symbol": sym, "portfolio_id": pid, "portfolio": names.get(pid), "tax_class": k,
                     "treatment": "lager" if is_lager else "unknown" if k == taxinputs.UNKNOWN else "realisation",
                     "income": "capital" if k == "fund" else "unknown" if k == taxinputs.UNKNOWN else "share",
