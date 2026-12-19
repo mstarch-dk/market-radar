@@ -1,5 +1,6 @@
 """The Danish tax rules per income year (config/tax_dk.yaml), checked on load. A year is used only when its block
-is there and marked `verified`: a year without one raises NoRules, and nothing is borrowed from another year."""
+is there and marked `verified`, or says `assumed_from` another year (the report then says so): a year without either
+raises NoRules, and nothing is borrowed from another year silently."""
 from __future__ import annotations
 
 from functools import cache
@@ -9,7 +10,7 @@ from ..config_schema import TaxRules, TaxYear, check_tax
 
 
 class NoRules(LookupError):
-    """No verified rules for this income year in config/tax_dk.yaml."""
+    """No verified or assumed rules for this income year in config/tax_dk.yaml."""
 
     def __init__(self, year: int):
         super().__init__(f"no rules for {year}")
@@ -26,16 +27,20 @@ def reset() -> None:
 
 
 def rules(year: int) -> TaxYear:
-    """The year's verified rules, or NoRules."""
+    """The year's verified or assumed rules, or NoRules."""
     y = load().years.get(int(year))
-    if y is None or y.verified is None:
+    if y is None or not _usable(y):
         raise NoRules(int(year))
     return y
 
 
+def _usable(y: TaxYear) -> bool:
+    return y.verified is not None or y.assumed_from is not None
+
+
 def years() -> list[int]:
-    """The income years with verified rules, oldest first."""
-    return sorted(y for y, r in load().years.items() if r.verified is not None)
+    """The income years with verified or assumed rules, oldest first."""
+    return sorted(y for y, r in load().years.items() if _usable(r))
 
 
 def sources(year: int) -> list[str]:

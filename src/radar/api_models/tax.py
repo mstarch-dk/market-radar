@@ -15,9 +15,11 @@ OpeningPool = Literal["ask_negative_tax", "pension_negative_tax", "listed_loss",
 
 
 class TaxRulesRef(Strict):
-    """The year's rules in config/tax_dk.yaml: the day they were checked and their sources."""
+    """The year's rules in config/tax_dk.yaml: the day they were checked and their sources, or the
+    year whose rules are assumed to hold (not checked)."""
     year: int
     verified: str | None = None
+    assumed_from: int | None = None
     sources: list[str]
 
 

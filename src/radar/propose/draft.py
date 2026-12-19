@@ -195,10 +195,11 @@ def ask_account(ctx: Ctx, amount: float, today: date | None = None) -> dict:
                  "note": "17 % lager on the account's yearly gain: frequent momentum trades cost no extra tax here; "
                          "funds must be on the positive list"}
     try:
-        out["deposit_cap"] = taxrules.rules(year).ask.deposit_cap
+        rules = taxrules.rules(year)
     except taxrules.NoRules:
         out["cap_check"] = f"not checked: no rules for {year} in config/tax_dk.yaml"
         return out
+    out["deposit_cap"] = rules.ask.deposit_cap
     rows = trades.ledger([ctx.portfolio["id"]])
     if rows.empty or not rows["type"].isin(["DEPOSIT"]).any():
         out["cap_check"] = "not checked: the account has no deposit rows"
@@ -218,4 +219,6 @@ def ask_account(ctx: Ctx, amount: float, today: date | None = None) -> dict:
     room = tax.ask_headroom(out["deposit_cap"], prev, out["deposits_dkk"])
     out["headroom_dkk"] = room
     out["cap_check"] = "within the cap" if amount <= room else f"over the {year} cap by {amount - room:,.0f} DKK"
+    if rules.assumed_from is not None:
+        out["cap_check"] += f" ({year}'s cap is assumed to be {rules.assumed_from}'s, not checked)"
     return out

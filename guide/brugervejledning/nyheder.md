@@ -11,6 +11,7 @@ Hvad der er nyt i hver version af Market Radar, med den nyeste først, og om der
 - **Sådan opstår resultatet:** en trappe fra gevinster, tab, udbytte og lager til aktieindkomsten og skatten, og hvad der føres videre.
 - **Pr. papir:** realiseret (klik for salgene), lager, udbytte, beholdning med anskaffelsessum og urealiseret gevinst, og hvad papiret tæller med i år.
 - **Sammenlign med din mægler:** årets resultat pr. konto, som en mægler viser det, og broen til skattetallet. Et tab, der var sket før 1. januar, er med i årets skat, men ikke i årets resultat.
+- **2027 regnes foreløbig med satserne for 2026.** Fanen siger, at de er antaget og ikke tjekket. Progressionsgrænsen og indskudsloftet plejer at ændre sig hvert år.
 - **Flyt rækker til en anden konto** på fanen *Transactions*, fx for at få en konto pr. depot. Se [Flyt rækker til en anden konto](brugervejledning/portefolje#flyt-rækker-til-en-anden-konto).
 - **Ved opdatering** skal du ikke gøre noget.
 

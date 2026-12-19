@@ -106,7 +106,7 @@ Et tab står med minus, som skemaet beder om. Et felt, der intet indeholder, st�
 - **Udbytte** tæller før den tilbageholdte skat: det beløb, du har bogført, plus *Tax withheld*. Er skatten ikke skrevet ind, tæller det bogførte beløb, og felterne for udbytte står som manglende. Radaren kan se på kurserne, hvornår en aktie er gået ex-udbytte. Ejede du den dagen før, og er der ikke bogført et udbytte fra en uge før til 45 dage efter, står udbyttet som ukendt, og noten nævner aktien og datoen. En ex-dag, der er yngre end 45 dage, er måske ikke udbetalt endnu og tælles ikke med.
 - **Negativ kapitalindkomst** giver ingen skat her. Den sænker skatten af din øvrige indkomst med et beløb, der afhænger af den indkomst, så den regnes ikke med.
 
-Satserne står i `config/tax_dk.yaml`, ét afsnit pr. år, hvert tal med kilde og den dato, det er tjekket. Et år uden tjekkede satser viser beløbene, men ingen skat: radaren låner aldrig et andet års tal.
+Satserne står i `config/tax_dk.yaml`, ét afsnit pr. år, hvert tal med kilde og den dato, det er tjekket. Et år uden tjekkede satser viser beløbene, men ingen skat: radaren låner aldrig et andet års tal af sig selv. Et år kan også være *antaget* (`assumed_from: 2026`): så regnes der med det andet års tal, og fanen siger, at de ikke er tjekket. Sådan står 2027, til satserne er tjekket.
 
 ## Det, du selv skal angive
 

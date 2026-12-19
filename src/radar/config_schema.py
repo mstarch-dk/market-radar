@@ -6,7 +6,7 @@ dict)."""
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -543,8 +543,10 @@ class _LossRules(_Section):
 
 
 class TaxYear(_Section):
-    """One income year's rules, every number from its source (config/tax_dk.yaml)."""
+    """One income year's rules, every number from its source (config/tax_dk.yaml). `assumed_from`: the numbers are
+    that year's, not checked for this one (TaxRules fills them in)."""
     verified: date | None = None
+    assumed_from: int | None = None
     share_income: _ShareIncome
     ask: _AskRules
     pension: _PensionRules
@@ -570,6 +572,25 @@ class TaxFields(_Section):
 class TaxRules(_Section):
     years: dict[int, TaxYear]
     fields: TaxFields | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _assumed(cls, raw: Any) -> Any:
+        """A block with only `assumed_from: Y` gets Y's numbers, without Y's `verified`. Y must be a checked year."""
+        years = raw.get("years") if isinstance(raw, dict) else None
+        if not isinstance(years, dict):
+            return raw
+        out = dict(years)
+        for year, block in years.items():
+            if not isinstance(block, dict) or block.get("assumed_from") is None:
+                continue
+            src = block["assumed_from"]
+            if len(block) > 1:
+                raise ValueError(f"years.{year}: a block with assumed_from holds nothing else")
+            if not isinstance(years.get(src), dict) or not years[src].get("verified"):
+                raise ValueError(f"years.{year}.assumed_from: {src} has no verified rules")
+            out[year] = years[src] | {"verified": None, "assumed_from": src}
+        return raw | {"years": out}
 
 
 def check_tax(raw: dict, source: str = "config/tax_dk.yaml") -> TaxRules:

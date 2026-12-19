@@ -290,7 +290,7 @@ def test_ask_deposit_headroom_from_last_year_end_value(market):
     userstore.add_tx({"date": before[5].date().isoformat(), "type": "DEPOSIT", "amount": 50_000, "portfolio_id": pid})
     userstore.add_tx({"symbol": "S1", "date": before[10].date().isoformat(), "type": "BUY", "quantity": 10,
                       "price": px, "fee": 0, "portfolio_id": pid})
-    userstore.add_tx({"date": this[5].date().isoformat(), "type": "DEPOSIT", "amount": 10_000, "portfolio_id": pid})
+    userstore.add_tx({"date": this[min(5, len(this) - 1)].date().isoformat(), "type": "DEPOSIT", "amount": 10_000, "portfolio_id": pid})
     ctx = propose.context(market, "Kontoen")
     out = propose.ask_account(ctx, 5_000, today=IDX[-1].date())
     b = performance.portfolio_book(ctx.portfolio, market)
@@ -298,7 +298,7 @@ def test_ask_deposit_headroom_from_last_year_end_value(market):
     cap = taxrules.rules(year).ask.deposit_cap
     assert out["value_prev_end_dkk"] == pytest.approx(prev) and out["deposits_dkk"] == 10_000
     assert out["headroom_dkk"] == pytest.approx(cap - prev - 10_000)
-    assert out["cap_check"] == "within the cap"
+    assert out["cap_check"].startswith("within the cap")
     late = propose.ask_account(ctx, 5_000, today=date(2031, 6, 1))
     assert late["cap_check"] == "not checked: no rules for 2031 in config/tax_dk.yaml"
 

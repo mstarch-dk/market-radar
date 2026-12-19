@@ -154,7 +154,7 @@ Always run Python through uv; the frontend uses pnpm.
   for an income year (default: this year): each aktiesparekonto's and pension account's pool (return, tax, negative
   tax carried), each tax person's share income over their frie midler accounts (realised gains by the average-cost
   method in DKK, dividends, positive-list lager, the loss rules, the progression limit) and capital income, the
-  holdings it can't classify and the notes. A year without verified rules in `config/tax_dk.yaml`: the bases, no
+  holdings it can't classify and the notes. A year without verified or assumed rules in `config/tax_dk.yaml`: the bases, no
   tax. `--json` prints the `TaxYearView` dict, the same as `GET /api/tax`. An estimate, not tax advice.
 - `uv run radar tax classify [--year Y] [--unknown]` / `tax classify SYMBOL stock|pl_fund|fund|dk_distributing|auto`
   / `tax isin SYMBOL ISIN`: the ISIN, its source and the class in a year of what the real accounts have traded; set a class or an ISIN by hand

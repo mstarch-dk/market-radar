@@ -45,7 +45,8 @@ def year(year_: int = typer.Argument(None, metavar="YEAR", help="Income year (de
         return
     r = v["rules"]
     typer.echo(f"Tax estimate for {v['year']} (data to {v['asof']}); rules "
-               + (f"checked {r['verified']}" if r else "missing for this year"))
+               + ("missing for this year" if not r else f"checked {r['verified']}" if r["assumed_from"] is None
+                  else f"assumed to be those of {r['assumed_from']}, not checked"))
     typer.echo(f"  {v['disclaimer']}")
     todo = [a for a in v["actions"] if a["severity"] != "info"]
     if todo:

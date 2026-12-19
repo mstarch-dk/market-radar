@@ -159,8 +159,11 @@ def test_quality_and_value_scores(summary):
     # the world's only bank: measured on the financial set, but with no other bank to rank it against, no score
     assert by["S6"]["fund_set"] == "financial" and by["S6"]["fcf_yield"] is None and by["S6"]["roe"] > 0
     assert by["S6"]["quality"] is None and by["S6"]["q_n"] == 0 and by["S6"]["rank_qv"] is None
-    # ~14 months of prices: no complete calendar year for the dividend record, so three pillars, not four
-    assert by["S1"]["momentum"] is not None and by["S1"]["q_n"] == 3 and by["S1"]["q_record"] is None
+    # ~14 months of prices: last year is complete only early in a new year (dps_by_year), and only then is there a
+    # dividend record: four pillars instead of three
+    record = IDX[0] <= pd.Timestamp(IDX[-1].year - 1, 1, 7)
+    assert by["S1"]["momentum"] is not None and by["S1"]["q_n"] == (4 if record else 3)
+    assert (by["S1"]["q_record"] is not None) == record
     mom = next(r for r in d["momentum"]["regions"] if r["key"] == "us")["rows"]
     assert all("quality" in r for r in mom)
     s1 = next(r for r in summary["me"] if r["symbol"] == "S1")

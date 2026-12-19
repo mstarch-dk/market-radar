@@ -131,7 +131,8 @@ export function TaxTab({ portfolios }: { portfolios: Portfolio[] }) {
         <>
           <div className="notes" role="note">
             <b>{v.disclaimer}</b>{" "}
-            {v.rules ? <>Rules for {v.year} checked {v.rules.verified} against {v.rules.sources.map((s, i) => (
+            {v.rules?.assumed_from ? <span className="warn-text">The rules for {v.year} are assumed to be those of {v.rules.assumed_from}, not checked.</span>
+              : v.rules ? <>Rules for {v.year} checked {v.rules.verified} against {v.rules.sources.map((s, i) => (
               <span key={s}>{i > 0 && ", "}<a href={s} target="_blank" rel="noreferrer">{new URL(s).hostname}</a></span>))}.</>
               : <span className="warn-text">No rules for {v.year}: the amounts are shown, no tax.</span>}
           </div>
