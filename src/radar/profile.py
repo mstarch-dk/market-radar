@@ -15,6 +15,7 @@ import pandas as pd
 
 from . import mine, money, universe
 from .config import settings, typed, universe_config
+from .config_schema import Settings
 from .jsonsafe import clean
 from .market import Market
 from .model import inputs
@@ -163,7 +164,7 @@ class ProfileInputs:
     ticker: str
     market: Market
     bench: str
-    cfg: dict                                     # settings.yaml as written
+    cfg: Settings                                 # settings.yaml as the checked model
     raw: dict | None                              # the cached Yahoo detail (external.detail); None without one
     raw_status: str
     holdings: pd.DataFrame                        # your holdings and watchlist; empty when built anonymously
@@ -186,6 +187,10 @@ class ProfileInputs:
     valuation: dict | None = None                 # the weekly valuation snapshot (_valuation_snapshot)
     quality: dict | None = None                   # the quality card, read for a stock only
     peer_names: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        """Also accept a raw mapping for hand-made inputs; sections always read the checked model."""
+        self.cfg = Settings.model_validate(self.cfg)
 
     @property
     def info(self) -> dict:
@@ -251,14 +256,14 @@ def load_inputs(ticker: str, market: Market | None = None, refresh: bool = False
                 anonymous: bool = False) -> ProfileInputs:
     """Read everything the profile of `ticker` needs, prices first (TickerNotFound without them). `refresh` asks
     Yahoo for a fresh detail; `anonymous` leaves your holdings out (see build)."""
-    cfg = settings()
+    cfg = typed()
     market = ensure_prices(ticker, market, refresh=refresh)   # refresh: a tracked ticker's missing sessions too
-    raw, raw_status = external.detail(ticker, cfg.get("profile", {}).get("max_age_hours", 24), refresh)
+    raw, raw_status = external.detail(ticker, refresh=refresh)
     info = (raw or {}).get("info") or {}
     etfs = tracked.etfs()
     etf = next((e for e in etfs if ticker in (e.ticker, e.ucits)), None)
     hist = external.load_analyst()
-    rc = typed().rotation
+    rc = cfg.rotation
     inp = ProfileInputs(
         ticker=ticker, market=market, bench=tracked.benchmark(), cfg=cfg, raw=raw, raw_status=raw_status,
         holdings=trades.holdings() if not anonymous else pd.DataFrame(columns=trades.HOLDING_COLS),
@@ -293,7 +298,7 @@ def _scored(inp: ProfileInputs) -> tuple[dict, Any, int | None, str, pd.DataFram
     """The momentum metrics and the score within the region, as on the dashboard: the rank in its stock group,
     or a percentile against the region's group for a ticker that isn't a member. Also the basis and the pool."""
     m = momentum.metrics(inp.market.closes, inp.market.volumes, [inp.ticker],
-                         inp.cfg["momentum"]["min_history_days"]).iloc[0].to_dict()
+                         inp.cfg.momentum.min_history_days).iloc[0].to_dict()
     lead, region = inp.leaders, inp.region
     in_group = lead[(lead["ticker"] == inp.ticker) & (lead["region"] == region)]
     pool = lead[lead["region"] == region] if region in set(lead["region"]) else lead[lead["region"] == "us"]
@@ -354,7 +359,7 @@ def section_price(inp: ProfileInputs) -> dict:
                  if setf and setf in closes and closes[setf].notna().any() else None)
     year = close.iloc[-252:]
     recent = own.iloc[-21:]
-    return _section(OK if _age(inp) <= inp.cfg["coverage"]["max_age"]["prices"] else STALE,
+    return _section(OK if _age(inp) <= inp.cfg.coverage.max_age["prices"] else STALE,
         "Yahoo Finance (adjusted closes)", last_date,
         last=float(own["close"].iloc[-1]), traded_last=float(own["raw_close"].iloc[-1]),
         change_1d=_ret(own["close"], 1), currency=inp.currency,
@@ -382,7 +387,7 @@ def section_technicals(inp: ProfileInputs) -> dict:
     bb = technicals.bollinger(oc).iloc[-1]
     rsi = technicals.rsi(oc).iloc[-1]
     atr = (levels.atr(market.highs[ticker], market.lows[ticker], market.closes[ticker],
-                      inp.cfg["stops"]["atr_days"]).dropna()
+                      inp.cfg.stops.atr_days).dropna()
            if ticker in market.highs else pd.Series(dtype=float))
     beta, corr = technicals.beta_corr(close, inp.bench_close)
     return _section(OK, "radar (prices)", inp.last_date,
@@ -403,7 +408,7 @@ def section_analyst(inp: ProfileInputs) -> dict:
     """Analyst targets, recommendations, EPS estimates and the earnings calendar."""
     raw = inp.raw or {}
     hist = _analyst_history(inp)
-    view = (levels.analyst_view(hist, inp.ticker, inp.close, max_age_days=inp.cfg["coverage"]["max_age"]["analyst"])
+    view = (levels.analyst_view(hist, inp.ticker, inp.close, max_age_days=inp.cfg.coverage.max_age["analyst"])
             if not hist.empty else None)
     recs = external.parse_recommendations(raw.get("recommendations") or [])
     eps = external.parse_eps_trend(*(raw.get(k) or {} for k in ("eps_trend", "eps_revisions", "growth_estimates")))
@@ -423,7 +428,7 @@ def section_levels(inp: ProfileInputs) -> dict:
     lv = levels.for_ticker(inp.ticker, market.closes, market.highs, market.lows, row,
                            inp.mine.iloc[0]["first_trade"] if inp.status == "holding" else None, inp.regime["label"],
                            _analyst_history(inp),
-                           cfg["stops"] | {"analyst_max_age_days": cfg["coverage"]["max_age"]["analyst"]})
+                           cfg.stops.model_dump() | {"analyst_max_age_days": cfg.coverage.max_age["analyst"]})
     if lv:
         lv.pop("analyst", None)
     return _section(OK if lv else MISSING, "radar (prices, analyst targets)", inp.last_date,
@@ -507,7 +512,7 @@ def context_notes(inp: ProfileInputs) -> list[str]:
     if inp.fx is None:
         notes.append(f"No DKK rate for currency {inp.currency}: DKK returns not shown")
     age = _age(inp)
-    if not age <= inp.cfg["coverage"]["max_age"]["prices"]:
+    if not age <= inp.cfg.coverage.max_age["prices"]:
         notes.append(f"Last price is from {inp.last_date.date()}, {age} days before the benchmark's last close")
     return notes
 

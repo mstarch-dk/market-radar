@@ -44,8 +44,8 @@ that only imported it (`tests/test_layers.py` holds this; the package facades `p
   default. Code reads values through `config.typed()` (the model; `propose.cfg()` is its `propose` section);
   `config.settings()` is the file as written, for what hashes it (`propose.rule_hash`, of the raw values, so a
   stored hash doesn't move when the model writes 10000 as 10000.0) and the pure readings that take a section as a
-  dict (`fundamentals/context.py`, `signals/gauges.py`). Not yet everywhere: the profile's sections read the file
-  as written (`ProfileInputs.cfg`), so a misspelt key there fails at runtime, not in mypy. Tests change settings
+  dict (`fundamentals/context.py`, `signals/gauges.py`). The profile reads its sections through the checked model
+  too (`ProfileInputs.cfg`), passing a dict only to readings that take one. Tests change settings
   with `conftest.with_settings(monkeypatch, backtest={...})`, which both views read; never by editing the dict
   `settings()` returns, which `typed()` doesn't see.
 
