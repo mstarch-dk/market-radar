@@ -497,13 +497,18 @@ def yahoo_search(q: str) -> list[dict] | None:
 
 # ---------------- preview and commit ----------------
 
+def _replay_order(row: dict) -> tuple[bool, str, bool]:
+    """Oldest first, with sales after same-day buys; unreadable dates last so they get their own errors."""
+    return row.get("date") is None, row.get("date") or "", row.get("type") == "SELL"
+
+
 def preview(data: bytes, filename: str, get_market, market_has, preset: str | None = None,
             mapping: dict[str, str] | None = None, portfolio: int | None = None,
             symbols: dict[str, str] | None = None) -> dict:
     """What an import would do, without saving anything: the detected format and column mapping, every row
     with its Yahoo symbol (suggested or chosen in `symbols`), skipped rows with the reason, duplicates of stored
-    trades, and validation issues. Rows are checked in order, together with the stored trades, so a sale later
-    in the file is fine after its buy. `market_has(symbol)` makes sure prices exist (downloading them if needed);
+    trades, and validation issues. Rows are checked in date order, together with the stored trades, while the
+    preview keeps the file's order. `market_has(symbol)` makes sure prices exist (downloading them if needed);
     `get_market()` returns the current price store. Rows go into `portfolio` (an id; default: the default
     portfolio) unless the file names one."""
     from .. import userstore
@@ -537,7 +542,7 @@ def preview(data: bytes, filename: str, get_market, market_has, preset: str | No
     known = {x["name"]: x["id"] for x in userstore.portfolios()}
     new_ids: dict[str, int] = {}                           # portfolios named in the file, created on commit
     so_far: list[dict] = []
-    for r in rows:
+    for r in sorted(rows, key=_replay_order):
         r["symbol"] = matches.get(r["ident"], {}).get("chosen") if r["ident"] else None
         r["issues"], r["duplicate"] = [], False
         if r["skip"]:
@@ -599,7 +604,7 @@ def commit(pv: dict, filename: str, confirm_warnings: bool) -> dict:
     rows = [{k: r[k] for k in ("symbol", "date", "type", "quantity", "price", "fee", "amount", "portfolio", "ext_ref")}
             | {"note": None, "currency": "DKK" if r["amount"] is not None else None,
                "withholding_tax": r.get("withholding_tax")}
-            for r in pv["rows"] if not r["skip"] and not r["duplicate"]]
+            for r in sorted(pv["rows"], key=_replay_order) if not r["skip"] and not r["duplicate"]]
     source = pv["preset"] or "csv"
     res = userstore.add_import(rows, source, filename, replace_source=pv["snapshot"], portfolio_id=pv["portfolio_id"])
     if pv["snapshot"]:

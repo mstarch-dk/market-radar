@@ -133,6 +133,37 @@ def test_a_sale_after_its_buy_in_the_same_file_is_fine_but_an_oversale_is_not(cl
     assert sale["issues"][0]["field"] == "quantity" and pv["counts"]["errors"] == 1
 
 
+@pytest.mark.parametrize("same_day", [False, True], ids=["later-sale", "same-day"])
+@pytest.mark.parametrize("sale_first", [False, True], ids=["buy-first", "sale-first"])
+def test_file_row_order_does_not_change_date_based_coverage(client, same_day, sale_first):
+    buy_day = D2 if same_day else D1
+    rows = [(D2, "SELL", 4, P2), (buy_day, "BUY", 10, P2 if same_day else P1)]
+    if not sale_first:
+        rows.reverse()
+    body = ("Date;Type;Symbol;Quantity;Price\n" + "\n".join(
+        f"{day.isoformat()};{kind};S4;{quantity};{price:.2f}" for day, kind, quantity, price in rows) + "\n").encode()
+    pv = _preview(client, body)
+    assert [(r["type"], r["date"]) for r in pv["rows"]] == [(kind, day.isoformat()) for day, kind, _, _ in rows]
+    assert pv["counts"]["errors"] == 0
+
+    r = client.post("/api/portfolio/import/commit", content=body, params={"filename": "ordered.csv"})
+    assert r.status_code == 200 and r.json()["added"] == 2
+    positions = client.get("/api/portfolio/positions").json()
+    assert positions["warnings"] == {}
+    assert next(p for p in positions["total"] if p["symbol"] == "S4")["quantity"] == 6
+
+
+def test_a_later_buy_does_not_cover_an_earlier_sale(client):
+    body = (f"Date;Type;Symbol;Quantity;Price\n"
+            f"{D2.isoformat()};BUY;S4;10;{P2:.2f}\n"
+            f"{D1.isoformat()};SELL;S4;4;{P1:.2f}\n").encode()
+    pv = _preview(client, body)
+    sale = next(r for r in pv["rows"] if r["type"] == "SELL")
+    assert any(i["level"] == "error" and i["field"] == "quantity" for i in sale["issues"])
+    r = client.post("/api/portfolio/import/commit", content=body, params={"filename": "uncovered.csv"})
+    assert r.status_code == 422
+
+
 def test_mapping_can_be_overridden(client):
     body = f"When,What,Sym,N,Px\n{D1.isoformat()},buy,S4,3,{P1:.2f}\n".encode()
     pv = _preview(client, body)

@@ -129,6 +129,8 @@ Hvert værdipapir i filen skal have et Yahoo-symbol. Radaren prøver i rækkefø
 
 Hver række vises med sin status: *new*, *already stored* (springes over), *skipped* (fx en ukendt transaktionstype), en advarsel eller en fejl. Er der fejl, kan du ikke importere. Advarsler skal bekræftes. Knappen *Import N trades* gemmer rækkerne som én samlet import. Serveren gennemfører hele kontrollen igen, før den gemmer.
 
+Rækkerne vises i filens rækkefølge, men kontrollen af, om et salg er dækket, følger handelsdatoerne. Et køb og et salg samme dag kan derfor stå i vilkårlig rækkefølge i filen; et senere køb dækker ikke et tidligere salg.
+
 En Yahoo-eksport er et øjebliksbillede af hele porteføljen og erstatter derfor din forrige Yahoo-import i samme portefølje. Andre importer lægger rækker til og springer dem over, der allerede findes.
 
 ### Fortryd en import
