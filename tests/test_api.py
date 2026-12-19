@@ -252,6 +252,43 @@ def test_calendar_shows_rebuy_wait_ends_and_tracks_rule_edits(built):
     assert _calendar_rule_verdict(built, pid, ten, "buy", end)["status"] == "complies"
 
 
+def test_calendar_wait_counts_the_rules_sales_in_portfolios_that_are_not_shown(built):
+    from datetime import timedelta
+
+    from radar import userstore
+    from world import IDX
+
+    today = IDX[-1].date()
+    a = userstore.default_portfolio()
+    b = userstore.save_portfolio({"name": "B", "mode": "real", "kind": "frie_midler"})
+    c = userstore.save_portfolio({"name": "C", "mode": "real", "kind": "frie_midler"})
+
+    def trade(pid, kind, days_ago, quantity):
+        userstore.add_tx({"symbol": "S1", "date": (today - timedelta(days=days_ago)).isoformat(), "type": kind,
+                          "quantity": quantity, "price": 100, "fx_rate": 6.5, "portfolio_id": pid})
+
+    trade(b, "BUY", 60, 5)
+    trade(a, "SELL", 8, 1)
+    trade(b, "SELL", 2, 1)
+    rule = _save_calendar_rule("Wait ten days", "no_rebuy_within", {"days": 10}, a)
+    from radar.userstore import rulestore
+    rulestore.save_rule({**rulestore.get_rule(rule), "scope": {"portfolios": "real"}}, rule)
+    end = today + timedelta(days=8)                 # ten days after the sale in B, also when only A is shown
+    for shown in (a, b):
+        waits = _calendar_waits(built.get("/api/calendar", params={"portfolio": shown, "days": 15}))
+        assert [w["date"] for w in waits] == [end.isoformat()]
+    assert _calendar_rule_verdict(built, a, rule, "buy", end - timedelta(days=1))["status"] == "breaks"
+    assert _calendar_rule_verdict(built, a, rule, "buy", end)["status"] == "complies"
+    assert _calendar_waits(built.get("/api/calendar", params={"portfolio": c, "days": 15})) == []    # no sale there
+
+    # a small share of all the rule's portfolios, a large share of A alone: no cooling-off, so no item
+    trade(b, "BUY", 60, 2000)
+    cooling = rulestore.save_rule({**rulestore.get_rule(rule), "statement": "Cool", "kind": "sell_cooling",
+                                   "params": {"pct": 10, "days": 10}})
+    waits = _calendar_waits(built.get("/api/calendar", params={"portfolio": a, "days": 15}))
+    assert cooling not in [w["rule"]["id"] for w in waits]
+
+
 def test_calendar_wait_respects_style_scope_from_the_journal(built):
     from datetime import timedelta
 

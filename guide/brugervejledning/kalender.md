@@ -6,7 +6,7 @@ Vinduet er {{settings:calendar.days}} dage (`calendar.days`), regnet fra seneste
 
 ## Vælg portefølje
 
-Vælgeren *Portfolio* virker som på [Mine beholdninger og watchlist](brugervejledning/beholdninger#vælg-portefølje): som standard dine rigtige porteføljer lagt sammen, ellers én portefølje, et tag eller alle virtuelle. Valget står i adressen som `?pf=`. Watchlisten er altid med (slås fra med `calendar.include.watchlist`). Et regelpunkt bruger kun handler i porteføljer, der både er omfattet af reglens scope og valgt her.
+Vælgeren *Portfolio* virker som på [Mine beholdninger og watchlist](brugervejledning/beholdninger#vælg-portefølje): som standard dine rigtige porteføljer lagt sammen, ellers én portefølje, et tag eller alle virtuelle. Valget står i adressen som `?pf=`. Watchlisten er altid med (slås fra med `calendar.include.watchlist`). En regelpause vises, når et salg i en af de valgte porteføljer er med i den. Datoen regner alle salg med, som reglen tæller, også i porteføljer, du ikke har valgt, så den passer med `radar rules check`.
 
 ## De næste dage
 

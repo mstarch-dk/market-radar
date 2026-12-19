@@ -357,7 +357,7 @@ def check(market: Market, action: dict, rules: list[dict] | None = None, log: bo
     return out
 
 
-def _waiting_verdict(rule: dict, ids: list[int], data: Data, day: date, sale: dict) -> dict:
+def _waiting_verdict(rule: dict, data: Data, day: date, sale: dict) -> dict:
     """The rule at a sale's boundary, with no new sale for cooling-off (the limiting case: a small sale fits)."""
     kind = rule["kind"]
     pid = sale["portfolio_id"]
@@ -366,18 +366,20 @@ def _waiting_verdict(rule: dict, ids: list[int], data: Data, day: date, sale: di
            "portfolio": data.ports[pid]["name"], "portfolio_id": pid, "date": day.isoformat(),
            "amount_dkk": 0.0 if kind == "sell_cooling" else 1.0,
            "style": (entry or {}).get("style")}
-    scoped = dict(rule, scope={**(rule.get("scope") or {}), "portfolios": ids})
-    return evaluate(scoped, act, data)
+    return evaluate(rule, act, data)
 
 
 def waiting_ends(market: Market, ids: list[int], today: date, last_day: date) -> list[dict]:
-    """The ends of active rebuy pauses and sell cooling-off periods in the calendar's portfolio selection.
+    """The ends of active rebuy pauses and sell cooling-off periods that sales in these portfolios take part in.
 
-    Candidate days come from real sales. An item is emitted only when the same evaluation used by `check` crosses
-    the boundary: a rebuy changes from breaks to complies, or recent sales alone change from at least the cooling
-    limit to below it. Thus a later sale suppresses an earlier sale's nominal end, and only enough cooling sales
-    leaving the window produces an item. Portfolios outside either the rule's scope or the calendar selection do
-    not contribute. Missing values never count as zero.
+    The date counts every sale the rule counts, also in portfolios of its scope that are not in `ids`: that is
+    what `check` says. `ids` only selects which waits are shown: a pause for a share sold in one of them, and a
+    cooling-off period with a sale in one of them.
+
+    Candidate days come from real sales. An item is emitted only when the evaluation used by `check` crosses the
+    boundary: a rebuy changes from breaks to complies, or recent sales alone change from at least the cooling limit
+    to below it. Thus a later sale suppresses an earlier sale's nominal end, and only enough cooling sales leaving
+    the window produces an item. Missing values never count as zero.
     """
     rules = [r for r in rulestore.rules("active") if r["kind"] in ("no_rebuy_within", "sell_cooling")]
     if not rules or not ids or last_day < today:
@@ -391,24 +393,21 @@ def waiting_ends(market: Market, ids: list[int], today: date, last_day: date) ->
         return by_day[day]
 
     out = []
-    selected = set(ids)
     for rule in rules:
-        scope_ids, _ = selection(rule, data)
-        scoped_ids = sorted(selected.intersection(scope_ids))
-        if not scoped_ids:
-            continue
         kind = rule["kind"]
-        candidates: dict[tuple[date, str], dict] = {}
-        for sale in data.past_trades(scoped_ids):
-            if sale["type"] != "SELL":
-                continue
+        waiting = []                            # the sales whose days are not over, with the day they are
+        for sale in data.past_trades(selection(rule, data)[0]):
             end = date.fromisoformat(sale["date"][:10]) + timedelta(days=rule["params"]["days"])
-            if today <= end <= last_day:
-                key = (end, sale["symbol"] if kind == "no_rebuy_within" else "")
-                candidates.setdefault(key, sale)
+            if sale["type"] == "SELL" and end >= today:
+                waiting.append((end, sale))
+        shown = {sale["symbol"] for _, sale in waiting if sale["portfolio_id"] in ids}
+        candidates: dict[tuple[date, str], dict] = {}
+        for end, sale in waiting:
+            if end <= last_day and (sale["symbol"] in shown or (kind == "sell_cooling" and shown)):
+                candidates.setdefault((end, sale["symbol"]), sale)
         for (end, symbol), sale in sorted(candidates.items(), key=lambda pair: pair[0]):
-            before = _waiting_verdict(rule, scoped_ids, at(end - timedelta(days=1)), end - timedelta(days=1), sale)
-            after = _waiting_verdict(rule, scoped_ids, at(end), end, sale)
+            before = _waiting_verdict(rule, at(end - timedelta(days=1)), end - timedelta(days=1), sale)
+            after = _waiting_verdict(rule, at(end), end, sale)
             if kind == "no_rebuy_within":
                 crossed = before["status"] == "breaks" and after["status"] == "complies"
             else:
@@ -417,7 +416,7 @@ def waiting_ends(market: Market, ids: list[int], today: date, last_day: date) ->
                            and before["value"] >= limit - sr.EPS and after["value"] < limit - sr.EPS)
             if not crossed:
                 continue
-            out.append({"date": end.isoformat(), "symbol": symbol or None,
+            out.append({"date": end.isoformat(), "symbol": symbol if kind == "no_rebuy_within" else None,
                         "rule": {"id": rule["id"], "statement": rule["statement"], "kind": kind},
                         "before": before["value"], "after": after["value"]})
             if kind == "sell_cooling":
