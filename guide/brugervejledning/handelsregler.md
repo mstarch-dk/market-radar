@@ -94,7 +94,7 @@ Det er beskrivende og et lille udsnit. Et markeret køb, der siden har klaret si
 ## Kommandolinjen og Claude
 
 - `uv run radar rules [--json] [--archived]`: dine regler.
-- `uv run radar rules check buy NOVO-B.CO 20000 --portfolio "frie midler" [--style momentum] [--horizon 6m] [--date D] [--json] [--log]`: test en handling. Beløbet er DKK, `50sh` er 50 aktier, og ved salg er `half`, `all` eller `0.25` en andel af positionen. `--log` gemmer tjekket.
+- `uv run radar rules check buy NOVO-B.CO 20000 --portfolio "frie midler" [--style momentum] [--horizon 6m] [--date D] [--json] [--log]`: test en handling. Beløbet er DKK og læses som ved `radar propose`, så `20000`, `20.000` og `20k` alle betyder 20.000 kr. `50sh` er 50 aktier, og ved salg er `half`, `all` eller `0.25` en andel af positionen. `--log` gemmer tjekket.
 - `uv run radar rules standing [--json]`, `rules replay [--json]`, `rules add --from-json FIL`, `rules decision ID went_ahead|changed|dropped [--reason …]`.
 
 Claude-skillen `/rules` hjælper dig med at skrive reglerne, også ud fra en gennemgang af dine egne handler, og skriver kun en regel, når du har sagt ja til den. `/journal` tjekker en handling mod reglerne, før indførslen skrives, og `/propose-portfolio` respekterer dine lofter. Se [Claude Code-skills](brugervejledning/claude-code).
