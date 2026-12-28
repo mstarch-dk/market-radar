@@ -330,6 +330,47 @@ def _generic_excel(quantities: list, prices: list[float]) -> bytes:
     return buf.getvalue()
 
 
+def test_three_digit_decimal_comma_numbers_are_read_as_decimals():
+    assert importers.infer_decimal(["0,125"]) == ","
+    assert importers.infer_decimal(["1234,567"]) == ","
+    assert importers.parse_number("0,125") == pytest.approx(0.125)
+    assert importers.parse_number("1234,567") == pytest.approx(1234.567)
+    assert importers.parse_number("1,234,567") == 1234567
+
+
+def test_fractional_comma_quantity_in_csv_preview_and_commit(client):
+    body = "\n".join(["Date;Type;Symbol;Quantity;Price",
+                      f"{D1.isoformat()};BUY;S4;0,125;109"]).encode()
+    pv = _preview(client, body)
+    assert pv["rows"][0]["quantity"] == pytest.approx(0.125)
+
+    r = client.post("/api/portfolio/import/commit", content=body, params={"filename": "fraction.csv"})
+    assert r.status_code == 200, r.text
+    assert userstore.transactions(symbol="S4")[0]["quantity"] == pytest.approx(0.125)
+
+
+def test_four_digit_decimal_comma_quantity_in_csv(client):
+    body = "\n".join(["Date;Type;Symbol;Quantity;Price",
+                      f"{D1.isoformat()};BUY;S4;1234,567;109"]).encode()
+    pv = _preview(client, body)
+    assert pv["rows"][0]["quantity"] == pytest.approx(1234.567)
+
+
+def test_three_digit_decimal_comma_quantities_in_excel_text_cells(client):
+    pv = _preview(client, _generic_excel(["0,125", "1234,567"], [109, 109]), filename="x.xlsx")
+    assert [r["quantity"] for r in pv["rows"]] == pytest.approx([0.125, 1234.567])
+    assert all(not any(i["field"] == "quantity" and i["level"] == "warning" for i in r["issues"])
+               for r in pv["rows"])
+
+
+def test_an_ambiguous_comma_quantity_keeps_its_warning(client):
+    body = "\n".join(["Date;Type;Symbol;Quantity;Price",
+                      f"{D1.isoformat()};BUY;S4;1,234;109"]).encode()
+    row = _preview(client, body)["rows"][0]
+    assert any(i["level"] == "warning" and i["field"] == "quantity" and "decimal mark" in i["message"]
+               for i in row["issues"])
+
+
 def test_the_preview_checks_an_unknown_symbol_inside_the_price_lock(client, monkeypatch):
     import threading
 

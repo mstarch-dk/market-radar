@@ -183,8 +183,8 @@ def ambiguous_number(s: str) -> bool:
 
 def infer_decimal(values) -> str | None:
     """The decimal mark a column uses, from the values that show it: both marks in one value (the last is the
-    decimal), a mark used twice (a thousands separator), or one mark not followed by exactly three digits. None
-    when nothing tells, or the values contradict each other (each value is then read on its own)."""
+    decimal), a mark used twice (a thousands separator), or one mark that is not a valid thousands group. None when
+    nothing tells, or the values contradict each other (each value is then read on its own)."""
     votes = set()
     for v in values:
         t = re.sub(r"[^\d,.]", "", str(v))
@@ -193,9 +193,9 @@ def infer_decimal(values) -> str | None:
             votes.add("," if t.rfind(",") > t.rfind(".") else ".")
         elif c > 1:
             votes.add(".")
-        elif d > 1 or c == 1 and not re.search(r",\d{3}$", t):
+        elif d > 1 or c == 1 and (not re.search(r",\d{3}$", t) or not ambiguous_number(t)):
             votes.add(",")
-        elif d == 1 and not re.search(r"\.\d{3}$", t):
+        elif d == 1 and (not re.search(r"\.\d{3}$", t) or not ambiguous_number(t)):
             votes.add(".")
     return votes.pop() if len(votes) == 1 else None
 
@@ -209,7 +209,8 @@ def parse_number(s: str, decimal: str = "auto") -> float | None:
         if "," in s and "." in s:
             decimal = "," if s.rfind(",") > s.rfind(".") else "."
         elif "," in s:
-            decimal = "," if re.search(r",\d{1,2}$", s) or s.count(",") == 1 and not re.search(r",\d{3}$", s) else "."
+            decimal = "," if (re.search(r",\d{1,2}$", s) or s.count(",") == 1
+                              and (not re.search(r",\d{3}$", s) or not ambiguous_number(s))) else "."
         else:
             decimal = "."
     if decimal == ",":
