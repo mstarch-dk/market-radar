@@ -30,7 +30,7 @@ jobs:
       - name: Commit emails are noreply addresses
         shell: bash
         run: |
-          ok=' ([0-9]+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com$| noreply@github\.com$| noreply@anthropic\.com$'
+                    ok=' ([0-9]+\+)?[A-Za-z0-9-]+(\[bot\])?@users\.noreply\.github\.com$| noreply@github\.com$| noreply@anthropic\.com$'
           bad=$(git log --format='%h %ae%n%h %ce' | grep -v -E "$ok" | sort -u || true)
           if [ -n "$bad" ]; then
             echo "Commits with an email that isn't a noreply address:"
