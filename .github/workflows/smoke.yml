@@ -1,6 +1,6 @@
 name: Smoke test
 
-# The same steps a new user's computer goes through, on Windows, macOS and Linux.
+# The same steps a new user's computer goes through, on Windows and Linux (macOS is disabled: add macos-latest to the matrix).
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

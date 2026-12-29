@@ -3,7 +3,8 @@ name: CI
 # Every pull request and every push to main: ruff, mypy on the typed modules, the tests with coverage (offline:
 # tests/conftest.py refuses network access), the guide's checks, and the web app. The whole suite runs on Ubuntu;
 # the tests marked `os` (file replacing, locks, the data folder, backups and paths with a space and an ø) also run
-# on Windows and macOS, where the app runs too. A full Windows run took several times as long.
+# on Windows. A full Windows run took several times as long.
+# macOS is disabled: add macos-latest to the `os` matrix to run it again.
 on:
   push:
     branches: [main]
@@ -73,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:

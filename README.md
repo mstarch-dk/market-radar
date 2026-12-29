@@ -40,7 +40,7 @@ downloads its own data. What's in it:
   and basket proposals, built on the radar's own data.
 - **A Danish user guide and textbook** (`guide/`), shown in the app, on the methods and their limits.
 - **Tests** with a synthetic market whose answers are known in advance, upgrade tests for every earlier
-  release's data folder, and CI on Windows, macOS and Linux.
+  release's data folder, and CI on Windows and Linux.
 
 Much of it was written together with Claude (Anthropic's AI).
 

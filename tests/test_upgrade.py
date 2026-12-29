@@ -14,7 +14,7 @@ from radar import manifest, paths, userstore
 from radar.datahome import backup, export, home
 from radar.portfolios import trades
 
-pytestmark = pytest.mark.os          # file replacing, locks and paths: also run on Windows and macOS in CI
+pytestmark = pytest.mark.os          # file replacing, locks and paths: also run on Windows in CI
 
 HOMES = Path(__file__).parent / "fixtures" / "homes"
 FIXTURES = sorted(p for p in HOMES.iterdir() if (p / "expected.json").exists())

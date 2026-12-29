@@ -131,7 +131,7 @@
 - For a bug fix, write the test first and watch it fail on the old code.
 - Pin method-sensitive numbers (e.g. RRG values) so a change to a method is deliberate.
 - Verify locally before pushing. CI (`.github/workflows/ci.yml`) runs ruff, mypy, `uv run lint-imports`, `uv run
-  pytest -q --cov` and `uv run pytest -q -m slow` on Ubuntu, the tests marked `os` on Windows and macOS, and the web
+  pytest -q --cov` and `uv run pytest -q -m slow` on Ubuntu, the tests marked `os` on Windows, and the web
   tests, build and an API-types check (`pnpm -C web gen:api` must leave `web/src/api/schema.ts` unchanged) on every
   pull request and push to main.
 - Mark a test file `os` (`pytestmark = pytest.mark.os`) when it exercises what differs between operating systems:

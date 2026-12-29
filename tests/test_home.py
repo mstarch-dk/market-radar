@@ -12,7 +12,7 @@ from fakes import LOCAL
 from radar import api, cli, manifest, paths, userstore
 from radar.datahome import home
 
-pytestmark = pytest.mark.os          # file replacing, locks and paths: also run on Windows and macOS in CI
+pytestmark = pytest.mark.os          # file replacing, locks and paths: also run on Windows in CI
 
 
 def _old_install(root, with_data=True):
