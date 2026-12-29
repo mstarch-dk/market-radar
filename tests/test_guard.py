@@ -8,7 +8,7 @@ import pytest
 
 from radar import config, guard, locks
 
-pytestmark = pytest.mark.os          # file replacing, locks and paths: also run on Windows and macOS in CI
+pytestmark = pytest.mark.os          # file replacing, locks and paths: also run on Windows in CI
 
 
 def _long(keys: dict[str, tuple[str, int]]) -> pd.DataFrame:

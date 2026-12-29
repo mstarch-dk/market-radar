@@ -11,7 +11,7 @@ import radar
 from radar import paths
 from radar.config import ROOT
 
-pytestmark = pytest.mark.os          # file replacing, locks and paths: also run on Windows and macOS in CI
+pytestmark = pytest.mark.os          # file replacing, locks and paths: also run on Windows in CI
 
 
 def _modules():

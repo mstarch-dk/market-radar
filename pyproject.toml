@@ -51,7 +51,7 @@ marketing = [
 [tool.pytest.ini_options]
 markers = [
     "network: talks to the real sources (live contract checks); deselected unless run with -m network",
-    "os: touches what differs between operating systems (file replacing, locks, paths); CI also runs these on Windows and macOS",
+    "os: touches what differs between operating systems (file replacing, locks, paths); CI also runs these on Windows",
     "slow: runs a study on real-size data (decades of months); deselected unless run with -m slow (CI runs both)",
 ]
 addopts = "-m 'not network and not slow'"
