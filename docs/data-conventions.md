@@ -217,8 +217,9 @@ The radar's output must be truthful: a missing value is shown as missing, never 
   (`portfolio.price_check`). A trade whose file currency differs from the listing's (`fxrates.currencies`; pence and
   pounds count as one) is a preview warning, on the fee too when there is one: prices and fees are stored in the
   listing's currency. Numbers: a preset's decimal mark, else one per column inferred from the whole file
-  (`importers.infer_decimal`; a column with no evidence follows the file's other numeric columns); a value still
-  ambiguous (`1.234`) is a warning in the preview, not a guess. Spreadsheet cells that are numbers are taken as they
+  (`importers.infer_decimal`; a column with no evidence follows the file's other numeric columns). A separator followed
+  by three digits is decimal when it cannot be a valid thousands group (`0,125`, `1234,567`); a value still ambiguous
+  (`1.234` or `1,234`) is a warning in the preview, not a guess. Spreadsheet cells that are numbers are taken as they
   are (`read_table` marks them in `attrs["native"]`); they contribute no decimal-mark evidence, which comes only from
   text cells.
 - The old `imports/holdings.csv` + `transactions.csv` move into the store once, automatically; if the rebuilt
