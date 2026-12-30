@@ -254,6 +254,8 @@ export const api = {
   restoreTx: (row: TxRow) => get<TxRow>("/api/portfolio/transactions/restore", "POST", JSON.stringify(row), "application/json"),
   moveTx: (ids: number[], portfolioId: number) => get<TxMoveResult>("/api/portfolio/transactions/move", "POST",
     JSON.stringify({ ids, portfolio_id: portfolioId }), "application/json"),
+  undoTx: (previous: TxMoveResult["previous"]) => get<TxMoveResult>("/api/portfolio/transactions/move/undo", "POST",
+    JSON.stringify({ previous }), "application/json"),
   positions: (sel?: PortfolioSel) => get<PositionsView>(withSel("/api/portfolio/positions", sel)),
   exportUrl: (sel?: PortfolioSel) => withSel("/api/portfolio/export.csv", sel),
   xray: (sel?: PortfolioSel) => get<XrayView>(withSel("/api/xray", sel)),

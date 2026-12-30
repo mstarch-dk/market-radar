@@ -337,6 +337,7 @@ from .tx import (
     TxResult,
     TxRow,
     TxType,
+    TxUndoIn,
 )
 from .views import (
     AlignCompact,
@@ -397,7 +398,7 @@ __all__ = [
     "FeeEstimate", "SimRun", "Portfolio", "PortfolioIn", "TagsIn", "TagCount", "MoveIn", "MoveResult", "ForkIn",
     "PortfolioRef", "PeriodReturn", "PerfStats", "PerfSeries", "Funding", "Performance", "CompareRow", "Comparison",
     "AbPortfolio", "AbPick", "AbRebalance", "Correlation", "AbTest", "AbStartIn", "ImportResult", "TxType", "TxIn",
-    "TxMoveIn", "TxMoveResult",
+    "TxMoveIn", "TxMoveResult", "TxUndoIn",
     "TxRow", "Issue", "PositionState", "Effect", "PriceCheck", "TxCheck", "TxResult", "PositionRow", "CashRow",
     "PositionsView", "ImportRow", "SymbolCandidate", "SymbolMatch", "ImportCounts", "ImportPreview",
     "ImportCommitResult", "ImportRecord", "Preset", "ViewExposure", "ViewIndicator", "ViewIn", "EvidenceItem",
