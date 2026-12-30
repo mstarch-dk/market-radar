@@ -160,3 +160,88 @@ def test_move_rows_to_another_account_and_back(client):
     assert client.post("/api/portfolio/transactions/move", json={"ids": [a], "portfolio_id": 9999}).status_code == 404
     assert client.post("/api/portfolio/transactions/move", json={"ids": [999999], "portfolio_id": fm}).status_code == 404
     assert client.post("/api/portfolio/transactions/move", json={"ids": [], "portfolio_id": fm}).status_code == 422
+
+
+def test_move_refuses_to_separate_a_purchase_from_its_sale(client):
+    ask, fm = _pid(client, "ASK"), _pid(client, "frie midler")
+    buy = client.post("/api/portfolio/transactions", json=_tx(portfolio_id=ask, quantity=10)).json()["tx"]
+    later = IDX[220].date().isoformat()
+    sale = client.post("/api/portfolio/transactions", json=_tx(
+        portfolio_id=ask, type="SELL", quantity=4, date=later,
+        price=round(100 * 1.0008 ** 220, 2))).json()["tx"]
+    before = client.get("/api/portfolio/transactions").json()
+
+    r = client.post("/api/portfolio/transactions/move", json={"ids": [buy["id"]], "portfolio_id": fm})
+
+    assert r.status_code == 422
+    assert "Not moved" in r.json()["detail"]["message"]
+    assert "sold 4" in r.json()["detail"]["message"]
+    assert r.json()["detail"]["issues"][0]["field"] == "portfolio"
+    assert client.get("/api/portfolio/transactions").json() == before
+    assert {t["id"]: t["portfolio_id"] for t in before if t["id"] in (buy["id"], sale["id"])} == {buy["id"]: ask, sale["id"]: ask}
+
+
+def test_move_purchase_and_sale_together_and_back(client):
+    ask, fm = _pid(client, "ASK"), _pid(client, "frie midler")
+    later = IDX[220].date().isoformat()
+    buy = client.post("/api/portfolio/transactions", json=_tx(portfolio_id=ask, quantity=10)).json()["tx"]["id"]
+    sale = client.post("/api/portfolio/transactions", json=_tx(
+        portfolio_id=ask, type="SELL", quantity=4, date=later,
+        price=round(100 * 1.0008 ** 220, 2))).json()["tx"]["id"]
+
+    moved = client.post("/api/portfolio/transactions/move", json={"ids": [buy, sale], "portfolio_id": fm})
+    assert moved.status_code == 200
+    assert {t["portfolio_id"] for t in moved.json()["moved"]} == {fm}
+
+    undo = client.post("/api/portfolio/transactions/move/undo", json={"previous": moved.json()["previous"]})
+    assert undo.status_code == 200
+    assert {t["id"] for t in undo.json()["moved"]} == {buy, sale}
+    rows = client.get("/api/portfolio/transactions").json()
+    assert {t["id"]: t["portfolio_id"] for t in rows if t["id"] in (buy, sale)} == {buy: ask, sale: ask}
+
+
+def _move_purchase_and_sale_across_accounts(client):
+    ask, fm = _pid(client, "ASK"), _pid(client, "frie midler")
+    third = client.post("/api/portfolios", json={"name": "Third", "kind": "other"}).json()["id"]
+    later = IDX[220].date().isoformat()
+    buy = client.post("/api/portfolio/transactions", json=_tx(portfolio_id=ask, quantity=10)).json()["tx"]["id"]
+    other_buy = client.post("/api/portfolio/transactions", json=_tx(portfolio_id=fm, quantity=10)).json()["tx"]["id"]
+    sale = client.post("/api/portfolio/transactions", json=_tx(
+        portfolio_id=fm, type="SELL", quantity=4, date=later,
+        price=round(100 * 1.0008 ** 220, 2))).json()["tx"]["id"]
+    moved = client.post("/api/portfolio/transactions/move", json={"ids": [buy, sale], "portfolio_id": third})
+    assert moved.status_code == 200
+    return ask, fm, third, buy, other_buy, sale, moved.json()
+
+
+def test_move_purchase_and_sale_across_accounts_and_back(client):
+    ask, fm, third, buy, other_buy, sale, moved = _move_purchase_and_sale_across_accounts(client)
+    positions = client.get("/api/portfolio/positions").json()
+    assert positions["warnings"] == {}
+    assert next(p for p in positions["total"] if p["symbol"] == "S3")["quantity"] == 16
+    quantities = {p["portfolio_id"]: p["quantity"] for p in positions["by_portfolio"] if p["symbol"] == "S3"}
+    assert quantities == {fm: 10, third: 6}
+
+    undo = client.post("/api/portfolio/transactions/move/undo", json={"previous": moved["previous"]})
+    assert undo.status_code == 200
+    assert {t["id"] for t in undo.json()["moved"]} == {buy, sale}
+    rows = client.get("/api/portfolio/transactions").json()
+    assert {t["id"]: t["portfolio_id"] for t in rows if t["id"] in (buy, other_buy, sale)} == {buy: ask, other_buy: fm, sale: fm}
+
+
+def test_refused_undo_changes_nothing(client):
+    ask, fm, third, buy, _, sale, _ = _move_purchase_and_sale_across_accounts(client)
+    later = IDX[240].date().isoformat()
+    extra = client.post("/api/portfolio/transactions", json=_tx(
+        portfolio_id=third, type="SELL", quantity=6, date=later,
+        price=round(100 * 1.0008 ** 240, 2)))
+    assert extra.status_code == 200
+    before = client.get("/api/portfolio/transactions").json()
+    previous = {str(sale): fm, str(buy): ask}  # the first group alone would succeed
+
+    undo = client.post("/api/portfolio/transactions/move/undo", json={"previous": previous})
+
+    assert undo.status_code == 422
+    assert "Not moved" in undo.json()["detail"]["message"]
+    assert "sold 6" in undo.json()["detail"]["message"]
+    assert client.get("/api/portfolio/transactions").json() == before

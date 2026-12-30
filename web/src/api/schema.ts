@@ -893,10 +893,30 @@ export interface paths {
         put?: never;
         /**
          * Move Transactions
-         * @description Move rows to another of your portfolios in one go (splitting an account per depot, say); `previous` says
-         *     where each came from, so moving them back undoes it. Only between your real accounts, or between simulations.
+         * @description Move rows to another portfolio as one checked final state; `previous` says where each came from, so the
+         *     move can be undone. Only between your real accounts, or between simulations.
          */
         post: operations["move_transactions_api_portfolio_transactions_move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/transactions/move/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Move Transactions
+         * @description Move every row back to its previous portfolio in one request, checked and written as a whole.
+         */
+        post: operations["undo_move_transactions_api_portfolio_transactions_move_undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7976,6 +7996,16 @@ export interface components {
             updated_at: string;
         };
         /**
+         * TxUndoIn
+         * @description Move every row back to its previous portfolio in one checked, atomic request.
+         */
+        TxUndoIn: {
+            /** Previous */
+            previous: {
+                [key: string]: number;
+            };
+        };
+        /**
          * Unclassified
          * @description A holding that can't be placed by sector: its own segment with its own return, never a 0 % return.
          */
@@ -10070,6 +10100,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TxMoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TxMoveResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_move_transactions_api_portfolio_transactions_move_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TxUndoIn"];
             };
         };
         responses: {

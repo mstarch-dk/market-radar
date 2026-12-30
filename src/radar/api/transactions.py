@@ -16,6 +16,7 @@ from ..api_models import (
     TxMoveResult,
     TxResult,
     TxRow,
+    TxUndoIn,
 )
 from ..portfolios import checks, trades
 from . import state
@@ -139,22 +140,48 @@ def restore_transaction(row: TxRow) -> dict:
     return found(userstore.get_tx(userstore.restore_tx(row.model_dump())), "The restored transaction is gone.")
 
 
+def _move_tx_groups(moves: list[tuple[list[int], int]]) -> dict:
+    targets = {}
+    for _, pid in moves:
+        if pid not in targets:
+            target = userstore.get_portfolio(pid)
+            if not target:
+                raise HTTPException(404, f"No portfolio {pid}.")
+            targets[pid] = target
+    flat = [i for ids, _ in moves for i in ids]
+    rows = [r for i in flat if (r := userstore.get_tx(i))]
+    if len(flat) != len(set(flat)) or len(rows) != len(flat):
+        raise HTTPException(404, "Some of these transactions are gone.")
+    row_targets = {i: pid for ids, pid in moves for i in ids}
+    for row in rows:
+        source = userstore.get_portfolio(row["portfolio_id"])
+        if source and source["mode"] != targets[row_targets[row["id"]]]["mode"]:
+            raise HTTPException(422, "Rows move only between your accounts, or between simulations.")
+    groups = [(sorted(set(ids)), pid) for ids, pid in moves]
+    problems = checks.check_moves(groups)
+    if problems:
+        raise HTTPException(422, {"message": "Not moved: " + problems[0],
+                                  "issues": [{"level": "error", "field": "portfolio", "message": p} for p in problems]})
+    prev = userstore.move_tx_groups(groups)
+    return {"moved": [userstore.get_tx(i) for i in prev], "previous": prev}
+
+
 @router.post("/api/portfolio/transactions/move", response_model=TxMoveResult)
 def move_transactions(body: TxMoveIn) -> dict:
-    """Move rows to another of your portfolios in one go (splitting an account per depot, say); `previous` says
-    where each came from, so moving them back undoes it. Only between your real accounts, or between simulations."""
+    """Move rows to another portfolio as one checked final state; `previous` says where each came from, so the
+    move can be undone. Only between your real accounts, or between simulations."""
     trades.ensure_migrated()
-    target = userstore.get_portfolio(body.portfolio_id)
-    if not target:
-        raise HTTPException(404, f"No portfolio {body.portfolio_id}.")
-    rows = [r for i in body.ids if (r := userstore.get_tx(i))]
-    if len(rows) != len(set(body.ids)):
-        raise HTTPException(404, "Some of these transactions are gone.")
-    modes = {p["mode"] for r in rows if (p := userstore.get_portfolio(r["portfolio_id"]))}
-    if modes - {target["mode"]}:
-        raise HTTPException(422, "Rows move only between your accounts, or between simulations.")
-    prev = userstore.move_txs(sorted(set(body.ids)), body.portfolio_id)
-    return {"moved": [userstore.get_tx(i) for i in prev], "previous": prev}
+    return _move_tx_groups([(body.ids, body.portfolio_id)])
+
+
+@router.post("/api/portfolio/transactions/move/undo", response_model=TxMoveResult)
+def undo_move_transactions(body: TxUndoIn) -> dict:
+    """Move every row back to its previous portfolio in one request, checked and written as a whole."""
+    trades.ensure_migrated()
+    back: dict[int, list[int]] = {}
+    for i, pid in body.previous.items():
+        back.setdefault(pid, []).append(i)
+    return _move_tx_groups([(ids, pid) for pid, ids in back.items()])
 
 
 @router.get("/api/portfolio/positions", response_model=PositionsView)

@@ -915,17 +915,26 @@ def update_tx(tx_id: int, row: dict) -> bool:
         return con.execute(f"UPDATE transactions SET {sets} WHERE id = ?", [*fields.values(), timestamp(), tx_id]).rowcount == 1
 
 
-def move_txs(ids: list[int], portfolio_id: int) -> dict[int, int]:
-    """Move these rows to another portfolio in one transaction; returns each moved row's previous portfolio (so the
-    move can be undone by moving them back). Rows already there, or gone, are left out."""
+def move_tx_groups(moves: list[tuple[list[int], int]]) -> dict[int, int]:
+    """Move every id group to its portfolio in one transaction and return each moved row's previous portfolio."""
+    targets = {i: pid for ids, pid in moves for i in ids}
+    if not targets:
+        return {}
     now = timestamp()
     with closing(connect()) as con, con:
+        ids = list(targets)
         q = ",".join("?" * len(ids))
         prev = {r["id"]: r["portfolio_id"] for r in con.execute(
-            f"SELECT id, portfolio_id FROM transactions WHERE id IN ({q})", ids) if r["portfolio_id"] != portfolio_id}
+            f"SELECT id, portfolio_id FROM transactions WHERE id IN ({q})", ids)
+            if r["portfolio_id"] != targets[r["id"]]}
         for i in prev:
-            con.execute("UPDATE transactions SET portfolio_id = ?, updated_at = ? WHERE id = ?", (portfolio_id, now, i))
+            con.execute("UPDATE transactions SET portfolio_id = ?, updated_at = ? WHERE id = ?", (targets[i], now, i))
         return prev
+
+
+def move_txs(ids: list[int], portfolio_id: int) -> dict[int, int]:
+    """Move these rows to another portfolio; rows already there, or gone, are left out."""
+    return move_tx_groups([(ids, portfolio_id)])
 
 
 def delete_tx(tx_id: int) -> dict | None:

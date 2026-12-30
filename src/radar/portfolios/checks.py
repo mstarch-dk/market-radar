@@ -305,15 +305,31 @@ def cash_view(market: Market, portfolios: list[int] | None = None) -> list[dict]
     return out
 
 
+def _move_problems(rows: list[dict], after: list[dict], portfolios) -> list[str]:
+    problems = []
+    for pid in portfolios:
+        _, before = trades.positions(_frame([t for t in rows if t["portfolio_id"] == pid]))
+        _, now = trades.positions(_frame([t for t in after if t["portfolio_id"] == pid]))
+        problems += [f"{sym}: {w}" for sym, ws in now.items() for w in ws if w not in before.get(sym, [])]
+    return problems
+
+
 def check_move(from_id: int, to_id: int, ids=None, symbols=None) -> list[str]:
     """What moving these rows to another portfolio would break: a sale left without its buy, in either one."""
     rows = userstore.transactions(portfolios=[from_id, to_id])
     moving = lambda t: (t["portfolio_id"] == from_id and (not ids or t["id"] in ids)  # noqa: E731
                         and (not symbols or t["symbol"] in symbols))
     after = [dict(t, portfolio_id=to_id) if moving(t) else t for t in rows]
-    problems = []
-    for pid in (from_id, to_id):
-        _, before = trades.positions(_frame([t for t in rows if t["portfolio_id"] == pid]))
-        _, now = trades.positions(_frame([t for t in after if t["portfolio_id"] == pid]))
-        problems += [f"{sym}: {w}" for sym, ws in now.items() for w in ws if w not in before.get(sym, [])]
-    return problems
+    return _move_problems(rows, after, (from_id, to_id))
+
+
+def check_moves(moves: list[tuple[list[int], int]]) -> list[str]:
+    """What moving each id group to its portfolio would break, with every group applied as one final state."""
+    targets = {i: pid for ids, pid in moves for i in ids}
+    if not targets:
+        return []
+    selected = [r for i in targets if (r := userstore.get_tx(i))]
+    portfolios = sorted(set(targets.values()) | {r["portfolio_id"] for r in selected})
+    rows = userstore.transactions(portfolios=portfolios)
+    after = [dict(t, portfolio_id=targets[t["id"]]) if t["id"] in targets else t for t in rows]
+    return _move_problems(rows, after, portfolios)

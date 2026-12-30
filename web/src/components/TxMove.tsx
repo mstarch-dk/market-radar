@@ -3,6 +3,33 @@ import { useState } from "react";
 import { api, type Portfolio, type TxMoveResult } from "../api/client";
 import { PORTFOLIO_KEYS } from "./TxForm";
 
+export function undoMove(r: TxMoveResult) {
+  return api.undoTx(r.previous);
+}
+
+function TxMoveUndoError({ error }: { error: Error | null }) {
+  return error ? <span className="neg small" role="alert">{error.message}</span> : null;
+}
+
+export function TxMoveUndo({ result, name, pending, error, onUndo, onDismiss }: {
+  result: TxMoveResult;
+  name: (id: number) => string;
+  pending: boolean;
+  error: Error | null;
+  onUndo: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="notes undo" role="status">
+      Moved {result.moved.length} row{result.moved.length === 1 ? "" : "s"}
+      {result.moved[0] && <> to {name(result.moved[0].portfolio_id)}</>}.{" "}
+      <button type="button" className="btn small" onClick={onUndo} disabled={pending}>Undo</button>
+      <button type="button" className="linkish small" onClick={onDismiss}>dismiss</button>
+      <TxMoveUndoError error={error} />
+    </div>
+  );
+}
+
 /** Move the ticked transactions to another account in one go (one account per depot, say), with undo: each row
  *  goes back to the account it came from. */
 export function TxMoveBar({ selected, accounts, onClear }: { selected: Set<number>; accounts: Portfolio[]; onClear: () => void }) {
@@ -10,17 +37,13 @@ export function TxMoveBar({ selected, accounts, onClear }: { selected: Set<numbe
   const [to, setTo] = useState("");
   const [last, setLast] = useState<TxMoveResult | null>(null);
   const refresh = () => PORTFOLIO_KEYS.forEach((k) => qc.invalidateQueries({ queryKey: k }));
+  const undo = useMutation({
+    mutationFn: undoMove,
+    onSuccess: () => { setLast(null); refresh(); },
+  });
   const move = useMutation({
     mutationFn: () => api.moveTx([...selected], Number(to)),
-    onSuccess: (r) => { setLast(r); onClear(); refresh(); },
-  });
-  const undo = useMutation({
-    mutationFn: async (r: TxMoveResult) => {
-      const back = new Map<number, number[]>();
-      for (const [id, pid] of Object.entries(r.previous)) back.set(pid, [...(back.get(pid) ?? []), Number(id)]);
-      for (const [pid, ids] of back) await api.moveTx(ids, pid);
-    },
-    onSuccess: () => { setLast(null); refresh(); },
+    onSuccess: (r) => { setLast(r); undo.reset(); onClear(); refresh(); },
   });
   const name = (id: number) => accounts.find((a) => a.id === id)?.name ?? `#${id}`;
   return (
@@ -40,14 +63,8 @@ export function TxMoveBar({ selected, accounts, onClear }: { selected: Set<numbe
           {move.isError && <span className="neg small">{move.error.message}</span>}
         </div>
       )}
-      {last && (
-        <div className="notes undo" role="status">
-          Moved {last.moved.length} row{last.moved.length === 1 ? "" : "s"}
-          {last.moved[0] && <> to {name(last.moved[0].portfolio_id)}</>}.{" "}
-          <button type="button" className="btn small" onClick={() => undo.mutate(last)} disabled={undo.isPending}>Undo</button>
-          <button type="button" className="linkish small" onClick={() => setLast(null)}>dismiss</button>
-        </div>
-      )}
+      {last && <TxMoveUndo result={last} name={name} pending={undo.isPending} error={undo.error}
+        onUndo={() => undo.mutate(last)} onDismiss={() => setLast(null)} />}
     </>
   );
 }

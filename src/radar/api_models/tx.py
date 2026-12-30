@@ -103,6 +103,11 @@ class TxMoveIn(Strict):
     portfolio_id: int
 
 
+class TxUndoIn(Strict):
+    """Move every row back to its previous portfolio in one checked, atomic request."""
+    previous: dict[int, int] = Field(min_length=1, max_length=5000)   # row id → the portfolio to move it back to
+
+
 class TxMoveResult(Strict):
     moved: list[TxRow]
     previous: dict[int, int]               # row id → the portfolio it was in (move back to undo)
